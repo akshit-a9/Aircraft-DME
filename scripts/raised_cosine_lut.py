@@ -19,9 +19,13 @@ import argparse
 import math
 
 
+# def generate_envelope(n: int) -> list[float]:
+#     """cos^2(pi*k/n) for k = 0..n-1, each in [0, 1]."""
+#     return [math.cos(math.pi * k / n) ** 2 for k in range(n)]
+
 def generate_envelope(n: int) -> list[float]:
-    """cos^2(pi*k/n) for k = 0..n-1, each in [0, 1]."""
-    return [math.cos(math.pi * k / n) ** 2 for k in range(n)]
+    """sin^2(pi*k/n) for k = 0..n-1 — 0 at edges, peak (1.0) at center."""
+    return [math.sin(math.pi * k / n) ** 2 for k in range(n)]
 
 
 def scale_unsigned(values: list[float], width: int) -> list[int]:
