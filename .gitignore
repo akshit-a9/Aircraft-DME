@@ -344,3 +344,4 @@ local_settings.*
 
 
 *.docx
+IDE.log
