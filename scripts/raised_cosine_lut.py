@@ -4,9 +4,9 @@ raised_cosine_lut.py
 
 Raised-cosine (cos^2) pulse-envelope LUT for the DME pulse-pair generator ROM.
 
-    envelope[k] = cos(pi * k / N) ** 2      for k = 0 .. N-1
+   envelope[k] = sin(pi*k/N)^2   (0 at the edges, 1.0 in the middle)
 
-Default N=50 -> 0.5us pulse width @ 100MHz PL clock (0.5us / 10ns = 50 cycles).
+Default N = 5000  ->  50 us pulse @ 100 MHz  (50 us / 10 ns = 5000 samples).
 Values are unsigned (envelope is always >= 0), scaled to WIDTH bits, written
 as one hex word per line in Xilinx $readmemh format (.mem).
 
@@ -50,12 +50,12 @@ def write_mem(codes: list[int], width: int, out_path: str, n: int) -> None:
 
 def main():
     ap = argparse.ArgumentParser(description="Generate raised-cosine (cos^2) envelope LUT (.mem)")
-    ap.add_argument("--n", type=int, default=50,
-                     help="samples / pulse width in clock cycles (default: 50, 0.5us @ 100MHz)")
+    ap.add_argument("--n", type=int, default=5000,
+                help="samples = pulse width in clock cycles (default: 5000, 50us @ 100MHz)")
     ap.add_argument("--width", type=int, default=12,
                      help="ROM data width in bits, unsigned (default: 12)")
-    ap.add_argument("--out", type=str, default="raised_cosine_50.mem",
-                     help="output .mem file path")
+    ap.add_argument("--out", type=str, default="raised_cosine_5000.mem", 
+                    help="output .mem file path")
     args = ap.parse_args()
 
     envelope = generate_envelope(args.n)
