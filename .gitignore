@@ -47,6 +47,7 @@ xelab*.log
 xsim*.log
 webtalk*.log
 webtalk*.jou
+ip_upgrade.log
 usage_statistics_webtalk.html
 usage_statistics_webtalk.xml
 
@@ -219,6 +220,8 @@ vitis-comp.json.bak
 **/*_system/Debug/
 **/*_system/Release/
 **/*_system/_ide/
+**/tempdsa/
+vitis/**/.log/
 Debug/
 Release/
 */Debug/
