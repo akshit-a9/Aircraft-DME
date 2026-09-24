@@ -17,6 +17,8 @@
 		// Users to add ports here
         output wire [11:0] envelope,
         output wire        pair_start,
+		output wire        pulse_active,
+        output reg  [31:0] tstamp,
         // User ports ends
 		// Do not modify the ports beyond this line
 
@@ -404,15 +406,21 @@ always @(posedge S_AXI_ACLK)
     if (!S_AXI_ARESETN)  pair_count <= 32'd0;
     else if (pair_start) pair_count <= pair_count + 1'b1;
 
+// Free-running cycle counter for the ILA: 10 ns per count, wraps after 42.9 s
+always @(posedge S_AXI_ACLK)
+    if (!S_AXI_ARESETN)  tstamp <= 32'd0;
+    else                 tstamp <= tstamp + 1'b1;
+
 pulse_pair_core #(
     .ROM_FILE   ("raised_cosine_5000.mem")
 ) u_core (
-    .clk        (S_AXI_ACLK),
-    .rst_n      (S_AXI_ARESETN),
-    .enable     (slv_reg0[0]),
-    .period_cyc (slv_reg1),
-    .envelope   (envelope),
-    .pair_start (pair_start)
+    .clk          (S_AXI_ACLK),
+    .rst_n        (S_AXI_ARESETN),
+    .enable       (slv_reg0[0]),
+    .period_cyc   (slv_reg1),
+    .envelope     (envelope),
+    .pair_start   (pair_start),
+    .pulse_active (pulse_active)
 );
 	// User logic ends
 

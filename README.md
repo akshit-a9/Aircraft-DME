@@ -16,13 +16,13 @@ This project implements a DME interrogator transmit chain on a **Zynq-7000 (ZedB
 ## Work Done So Far
 
 - [x] Python script to generate the raised-cosine (sin²) pulse-shape LUT (`.mem` file).
-- [x] `pulse_pair_core` – generates the pulse-pair envelope from the ROM (50 µs pulse width, 350 µs spacing at 100 MHz), with a software-set pair period.
+- [x] `pulse_pair_core` – generates the pulse-pair envelope from the ROM (50 µs pulse width, 350 µs gap from the end of pulse 1 to the start of pulse 2, at 100 MHz.), with a software-set pair period.
 - [x] 1 MHz DDS carrier (Xilinx DDS Compiler IP).
 - [x] `modulator` – multiplies the envelope with the carrier.
 - [x] Testbenches for the pulse-pair core and the complete transmit chain.
 - [x] Pulse generator packaged as an AXI-Lite custom IP (`dme_pulse_gen`) with a C driver.
 - [x] Block design (Zynq PS + pulse gen + DDS + modulator + ILA), HDL wrapper, bitstream generated and hardware exported.
-- [x] Vitis platform and bare-metal application: sets the rate (default 27 pps, range 1–2500 pps) over UART and reports the measured pairs per second.
+- [x] Vitis platform and bare-metal application: sets the rate (default 27 pps, range 1–2222) over UART and reports the measured pairs per second.
 
 ## Folder Structure
 

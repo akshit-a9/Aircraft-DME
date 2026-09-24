@@ -17,6 +17,8 @@
 		// Users to add ports here
         output wire [11:0] envelope,
         output wire        pair_start,
+		output wire        pulse_active,
+        output wire [31:0] tstamp,
 		// User ports ends
 		// Do not modify the ports beyond this line
 
@@ -70,8 +72,10 @@
 		.S_AXI_RRESP(s00_axi_rresp),
 		.S_AXI_RVALID(s00_axi_rvalid),
 		.S_AXI_RREADY(s00_axi_rready),
-		.envelope   (envelope),
-        .pair_start (pair_start)
+		.envelope     (envelope),
+        .pair_start   (pair_start),
+        .pulse_active (pulse_active),
+        .tstamp       (tstamp)
 	);
 
 	// Add user logic here
