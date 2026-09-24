@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<wave_config>
+   <wave_state>
+   </wave_state>
+   <db_ref_list>
+      <db_ref path="tb_tx_chain_behav.wdb" id="1">
+         <top_modules>
+            <top_module name="glbl" />
+            <top_module name="tb_tx_chain" />
+         </top_modules>
+      </db_ref>
+   </db_ref_list>
+   <zoom_setting>
+      <ZoomStartTime time="0.000000 us"></ZoomStartTime>
+      <ZoomEndTime time="2,500.200001 us"></ZoomEndTime>
+      <Cursor1Time time="370.935000 us"></Cursor1Time>
+   </zoom_setting>
+   <column_width_setting>
+      <NameColumnWidth column_width="249"></NameColumnWidth>
+      <ValueColumnWidth column_width="115"></ValueColumnWidth>
+   </column_width_setting>
+   <WVObjectSize size="9" />
+   <wvobject fp_name="/tb_tx_chain/clk" type="logic">
+      <obj_property name="ElementShortName">clk</obj_property>
+      <obj_property name="ObjectShortName">clk</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_tx_chain/rst_n" type="logic">
+      <obj_property name="ElementShortName">rst_n</obj_property>
+      <obj_property name="ObjectShortName">rst_n</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_tx_chain/enable" type="logic">
+      <obj_property name="ElementShortName">enable</obj_property>
+      <obj_property name="ObjectShortName">enable</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_tx_chain/period_cyc" type="array">
+      <obj_property name="ElementShortName">period_cyc[31:0]</obj_property>
+      <obj_property name="ObjectShortName">period_cyc[31:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_tx_chain/envelope" type="array">
+      <obj_property name="ElementShortName">envelope[11:0]</obj_property>
+      <obj_property name="ObjectShortName">envelope[11:0]</obj_property>
+      <obj_property name="WaveformStyle">STYLE_ANALOG</obj_property>
+      <obj_property name="CellHeight">100</obj_property>
+      <obj_property name="Radix">UNSIGNEDDECRADIX</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_tx_chain/pair_start" type="logic">
+      <obj_property name="ElementShortName">pair_start</obj_property>
+      <obj_property name="ObjectShortName">pair_start</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_tx_chain/dds_tdata" type="array">
+      <obj_property name="ElementShortName">dds_tdata[15:0]</obj_property>
+      <obj_property name="ObjectShortName">dds_tdata[15:0]</obj_property>
+      <obj_property name="WaveformStyle">STYLE_ANALOG</obj_property>
+      <obj_property name="CellHeight">100</obj_property>
+      <obj_property name="Radix">SIGNEDDECRADIX</obj_property>
+      <obj_property name="AnalogYRangeType">ANALOG_YRANGETYPE_FIXED</obj_property>
+      <obj_property name="AnalogYRangeMin">-2046.000000</obj_property>
+      <obj_property name="AnalogYRRangeMax">2046.000000</obj_property>
+      <obj_property name="AnalogInterpolation">ANALOG_INTERPOLATION_LINEAR</obj_property>
+      <obj_property name="AnalogOffscale">ANALOG_OFFSCALE_HIDE</obj_property>
+      <obj_property name="AnalogHorizLine">0.000000</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_tx_chain/dds_tvalid" type="logic">
+      <obj_property name="ElementShortName">dds_tvalid</obj_property>
+      <obj_property name="ObjectShortName">dds_tvalid</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_tx_chain/mod_out" type="array">
+      <obj_property name="ElementShortName">mod_out[11:0]</obj_property>
+      <obj_property name="ObjectShortName">mod_out[11:0]</obj_property>
+      <obj_property name="WaveformStyle">STYLE_ANALOG</obj_property>
+      <obj_property name="CellHeight">100</obj_property>
+      <obj_property name="Radix">SIGNEDDECRADIX</obj_property>
+   </wvobject>
+</wave_config>

@@ -60,7 +60,7 @@
     <Option Name="IPStaticSourceDir" Val="$PIPUSERFILESDIR/ipstatic"/>
     <Option Name="EnableBDX" Val="FALSE"/>
     <Option Name="DSABoardId" Val="zedboard"/>
-    <Option Name="WTXSimLaunchSim" Val="13"/>
+    <Option Name="WTXSimLaunchSim" Val="19"/>
     <Option Name="WTModelSimLaunchSim" Val="0"/>
     <Option Name="WTQuestaLaunchSim" Val="0"/>
     <Option Name="WTIesLaunchSim" Val="0"/>
@@ -104,23 +104,23 @@
           <Attr Name="UsedIn" Val="implementation"/>
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
-        <CompFileExtendedInfo CompFileName="dme_m1_bd.bd" FileRelPathName="ip/dme_m1_bd_ila_0_0/dme_m1_bd_ila_0_0.xci">
-          <Proxy FileSetName="dme_m1_bd_ila_0_0"/>
+        <CompFileExtendedInfo CompFileName="dme_m1_bd.bd" FileRelPathName="ip/dme_m1_bd_modulator_0_0/dme_m1_bd_modulator_0_0.xci">
+          <Proxy FileSetName="dme_m1_bd_modulator_0_0"/>
         </CompFileExtendedInfo>
         <CompFileExtendedInfo CompFileName="dme_m1_bd.bd" FileRelPathName="ip/dme_m1_bd_rst_ps7_0_100M_0/dme_m1_bd_rst_ps7_0_100M_0.xci">
           <Proxy FileSetName="dme_m1_bd_rst_ps7_0_100M_0"/>
         </CompFileExtendedInfo>
-        <CompFileExtendedInfo CompFileName="dme_m1_bd.bd" FileRelPathName="ip/dme_m1_bd_modulator_0_0/dme_m1_bd_modulator_0_0.xci">
-          <Proxy FileSetName="dme_m1_bd_modulator_0_0"/>
+        <CompFileExtendedInfo CompFileName="dme_m1_bd.bd" FileRelPathName="ip/dme_m1_bd_ila_0_0/dme_m1_bd_ila_0_0.xci">
+          <Proxy FileSetName="dme_m1_bd_ila_0_0"/>
+        </CompFileExtendedInfo>
+        <CompFileExtendedInfo CompFileName="dme_m1_bd.bd" FileRelPathName="ip/dme_m1_bd_auto_pc_0/dme_m1_bd_auto_pc_0.xci">
+          <Proxy FileSetName="dme_m1_bd_auto_pc_0"/>
         </CompFileExtendedInfo>
         <CompFileExtendedInfo CompFileName="dme_m1_bd.bd" FileRelPathName="ip/dme_m1_bd_dme_pulse_gen_0_0/dme_m1_bd_dme_pulse_gen_0_0.xci">
           <Proxy FileSetName="dme_m1_bd_dme_pulse_gen_0_0"/>
         </CompFileExtendedInfo>
         <CompFileExtendedInfo CompFileName="dme_m1_bd.bd" FileRelPathName="ip/dme_m1_bd_processing_system7_0_0/dme_m1_bd_processing_system7_0_0.xci">
           <Proxy FileSetName="dme_m1_bd_processing_system7_0_0"/>
-        </CompFileExtendedInfo>
-        <CompFileExtendedInfo CompFileName="dme_m1_bd.bd" FileRelPathName="ip/dme_m1_bd_auto_pc_0/dme_m1_bd_auto_pc_0.xci">
-          <Proxy FileSetName="dme_m1_bd_auto_pc_0"/>
         </CompFileExtendedInfo>
       </File>
       <File Path="$PGENDIR/sources_1/bd/dme_m1_bd/hdl/dme_m1_bd_wrapper.v">
@@ -179,6 +179,11 @@
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
       </File>
+      <File Path="$PPRDIR/tb_tx_chain_behav.wcfg">
+        <FileInfo>
+          <Attr Name="UsedIn" Val="simulation"/>
+        </FileInfo>
+      </File>
       <Config>
         <Option Name="DesignMode" Val="RTL"/>
         <Option Name="TopModule" Val="tb_tx_chain"/>
@@ -192,6 +197,7 @@
         <Option Name="PamPseudoTop" Val="pseudo_tb"/>
         <Option Name="SrcSet" Val="sources_1"/>
         <Option Name="XSimWcfgFile" Val="$PPRDIR/tb_pulse_pair_core_behav.wcfg"/>
+        <Option Name="XSimWcfgFile" Val="$PPRDIR/tb_tx_chain_behav.wcfg"/>
       </Config>
     </FileSet>
     <FileSet Name="utils_1" Type="Utils" RelSrcDir="$PSRCDIR/utils_1" RelGenDir="$PGENDIR/utils_1">
@@ -298,9 +304,7 @@
     </Run>
     <Run Id="dme_m1_bd_ila_0_0_synth_1" Type="Ft3:Synth" SrcSet="dme_m1_bd_ila_0_0" Part="xc7z020clg484-1" ConstrsSet="dme_m1_bd_ila_0_0" Description="Vivado Synthesis Defaults" AutoIncrementalCheckpoint="false" WriteIncrSynthDcp="false" Dir="$PRUNDIR/dme_m1_bd_ila_0_0_synth_1" IncludeInArchive="true" IsChild="false" AutoIncrementalDir="$PSRCDIR/utils_1/imports/dme_m1_bd_ila_0_0_synth_1" AutoRQSDir="$PSRCDIR/utils_1/imports/dme_m1_bd_ila_0_0_synth_1">
       <Strategy Version="1" Minor="2">
-        <StratHandle Name="Vivado Synthesis Defaults" Flow="Vivado Synthesis 2022">
-          <Desc>Vivado Synthesis Defaults</Desc>
-        </StratHandle>
+        <StratHandle Name="Vivado Synthesis Defaults" Flow="Vivado Synthesis 2022"/>
         <Step Id="synth_design"/>
       </Strategy>
       <GeneratedRun Dir="$PRUNDIR" File="gen_run.xml"/>
@@ -310,9 +314,7 @@
     </Run>
     <Run Id="dme_m1_bd_rst_ps7_0_100M_0_synth_1" Type="Ft3:Synth" SrcSet="dme_m1_bd_rst_ps7_0_100M_0" Part="xc7z020clg484-1" ConstrsSet="dme_m1_bd_rst_ps7_0_100M_0" Description="Vivado Synthesis Defaults" AutoIncrementalCheckpoint="false" WriteIncrSynthDcp="false" Dir="$PRUNDIR/dme_m1_bd_rst_ps7_0_100M_0_synth_1" IncludeInArchive="true" IsChild="false" AutoIncrementalDir="$PSRCDIR/utils_1/imports/dme_m1_bd_rst_ps7_0_100M_0_synth_1" AutoRQSDir="$PSRCDIR/utils_1/imports/dme_m1_bd_rst_ps7_0_100M_0_synth_1">
       <Strategy Version="1" Minor="2">
-        <StratHandle Name="Vivado Synthesis Defaults" Flow="Vivado Synthesis 2022">
-          <Desc>Vivado Synthesis Defaults</Desc>
-        </StratHandle>
+        <StratHandle Name="Vivado Synthesis Defaults" Flow="Vivado Synthesis 2022"/>
         <Step Id="synth_design"/>
       </Strategy>
       <GeneratedRun Dir="$PRUNDIR" File="gen_run.xml"/>
@@ -322,9 +324,7 @@
     </Run>
     <Run Id="dme_m1_bd_modulator_0_0_synth_1" Type="Ft3:Synth" SrcSet="dme_m1_bd_modulator_0_0" Part="xc7z020clg484-1" ConstrsSet="dme_m1_bd_modulator_0_0" Description="Vivado Synthesis Defaults" AutoIncrementalCheckpoint="false" WriteIncrSynthDcp="false" Dir="$PRUNDIR/dme_m1_bd_modulator_0_0_synth_1" IncludeInArchive="true" IsChild="false" AutoIncrementalDir="$PSRCDIR/utils_1/imports/dme_m1_bd_modulator_0_0_synth_1" AutoRQSDir="$PSRCDIR/utils_1/imports/dme_m1_bd_modulator_0_0_synth_1">
       <Strategy Version="1" Minor="2">
-        <StratHandle Name="Vivado Synthesis Defaults" Flow="Vivado Synthesis 2022">
-          <Desc>Vivado Synthesis Defaults</Desc>
-        </StratHandle>
+        <StratHandle Name="Vivado Synthesis Defaults" Flow="Vivado Synthesis 2022"/>
         <Step Id="synth_design"/>
       </Strategy>
       <GeneratedRun Dir="$PRUNDIR" File="gen_run.xml"/>
@@ -334,9 +334,7 @@
     </Run>
     <Run Id="dme_m1_bd_dme_pulse_gen_0_0_synth_1" Type="Ft3:Synth" SrcSet="dme_m1_bd_dme_pulse_gen_0_0" Part="xc7z020clg484-1" ConstrsSet="dme_m1_bd_dme_pulse_gen_0_0" Description="Vivado Synthesis Defaults" AutoIncrementalCheckpoint="false" WriteIncrSynthDcp="false" Dir="$PRUNDIR/dme_m1_bd_dme_pulse_gen_0_0_synth_1" IncludeInArchive="true" IsChild="false" AutoIncrementalDir="$PSRCDIR/utils_1/imports/dme_m1_bd_dme_pulse_gen_0_0_synth_1" AutoRQSDir="$PSRCDIR/utils_1/imports/dme_m1_bd_dme_pulse_gen_0_0_synth_1">
       <Strategy Version="1" Minor="2">
-        <StratHandle Name="Vivado Synthesis Defaults" Flow="Vivado Synthesis 2022">
-          <Desc>Vivado Synthesis Defaults</Desc>
-        </StratHandle>
+        <StratHandle Name="Vivado Synthesis Defaults" Flow="Vivado Synthesis 2022"/>
         <Step Id="synth_design"/>
       </Strategy>
       <GeneratedRun Dir="$PRUNDIR" File="gen_run.xml"/>
@@ -346,9 +344,7 @@
     </Run>
     <Run Id="dme_m1_bd_processing_system7_0_0_synth_1" Type="Ft3:Synth" SrcSet="dme_m1_bd_processing_system7_0_0" Part="xc7z020clg484-1" ConstrsSet="dme_m1_bd_processing_system7_0_0" Description="Vivado Synthesis Defaults" AutoIncrementalCheckpoint="false" WriteIncrSynthDcp="false" Dir="$PRUNDIR/dme_m1_bd_processing_system7_0_0_synth_1" IncludeInArchive="true" IsChild="false" AutoIncrementalDir="$PSRCDIR/utils_1/imports/dme_m1_bd_processing_system7_0_0_synth_1" AutoRQSDir="$PSRCDIR/utils_1/imports/dme_m1_bd_processing_system7_0_0_synth_1">
       <Strategy Version="1" Minor="2">
-        <StratHandle Name="Vivado Synthesis Defaults" Flow="Vivado Synthesis 2022">
-          <Desc>Vivado Synthesis Defaults</Desc>
-        </StratHandle>
+        <StratHandle Name="Vivado Synthesis Defaults" Flow="Vivado Synthesis 2022"/>
         <Step Id="synth_design"/>
       </Strategy>
       <GeneratedRun Dir="$PRUNDIR" File="gen_run.xml"/>
@@ -358,9 +354,7 @@
     </Run>
     <Run Id="dme_m1_bd_auto_pc_0_synth_1" Type="Ft3:Synth" SrcSet="dme_m1_bd_auto_pc_0" Part="xc7z020clg484-1" ConstrsSet="dme_m1_bd_auto_pc_0" Description="Vivado Synthesis Defaults" AutoIncrementalCheckpoint="false" WriteIncrSynthDcp="false" Dir="$PRUNDIR/dme_m1_bd_auto_pc_0_synth_1" IncludeInArchive="true" IsChild="false" AutoIncrementalDir="$PSRCDIR/utils_1/imports/dme_m1_bd_auto_pc_0_synth_1" AutoRQSDir="$PSRCDIR/utils_1/imports/dme_m1_bd_auto_pc_0_synth_1">
       <Strategy Version="1" Minor="2">
-        <StratHandle Name="Vivado Synthesis Defaults" Flow="Vivado Synthesis 2022">
-          <Desc>Vivado Synthesis Defaults</Desc>
-        </StratHandle>
+        <StratHandle Name="Vivado Synthesis Defaults" Flow="Vivado Synthesis 2022"/>
         <Step Id="synth_design"/>
       </Strategy>
       <GeneratedRun Dir="$PRUNDIR" File="gen_run.xml"/>
@@ -405,9 +399,7 @@
     </Run>
     <Run Id="dme_m1_bd_ila_0_0_impl_1" Type="Ft2:EntireDesign" Part="xc7z020clg484-1" ConstrsSet="dme_m1_bd_ila_0_0" Description="Default settings for Implementation." AutoIncrementalCheckpoint="false" WriteIncrSynthDcp="false" SynthRun="dme_m1_bd_ila_0_0_synth_1" IncludeInArchive="false" IsChild="false" GenFullBitstream="true" AutoIncrementalDir="$PSRCDIR/utils_1/imports/dme_m1_bd_ila_0_0_impl_1" AutoRQSDir="$PSRCDIR/utils_1/imports/dme_m1_bd_ila_0_0_impl_1">
       <Strategy Version="1" Minor="2">
-        <StratHandle Name="Vivado Implementation Defaults" Flow="Vivado Implementation 2022">
-          <Desc>Default settings for Implementation.</Desc>
-        </StratHandle>
+        <StratHandle Name="Vivado Implementation Defaults" Flow="Vivado Implementation 2022"/>
         <Step Id="init_design"/>
         <Step Id="opt_design"/>
         <Step Id="power_opt_design"/>
@@ -424,9 +416,7 @@
     </Run>
     <Run Id="dme_m1_bd_rst_ps7_0_100M_0_impl_1" Type="Ft2:EntireDesign" Part="xc7z020clg484-1" ConstrsSet="dme_m1_bd_rst_ps7_0_100M_0" Description="Default settings for Implementation." AutoIncrementalCheckpoint="false" WriteIncrSynthDcp="false" SynthRun="dme_m1_bd_rst_ps7_0_100M_0_synth_1" IncludeInArchive="false" IsChild="false" GenFullBitstream="true" AutoIncrementalDir="$PSRCDIR/utils_1/imports/dme_m1_bd_rst_ps7_0_100M_0_impl_1" AutoRQSDir="$PSRCDIR/utils_1/imports/dme_m1_bd_rst_ps7_0_100M_0_impl_1">
       <Strategy Version="1" Minor="2">
-        <StratHandle Name="Vivado Implementation Defaults" Flow="Vivado Implementation 2022">
-          <Desc>Default settings for Implementation.</Desc>
-        </StratHandle>
+        <StratHandle Name="Vivado Implementation Defaults" Flow="Vivado Implementation 2022"/>
         <Step Id="init_design"/>
         <Step Id="opt_design"/>
         <Step Id="power_opt_design"/>
@@ -443,9 +433,7 @@
     </Run>
     <Run Id="dme_m1_bd_modulator_0_0_impl_1" Type="Ft2:EntireDesign" Part="xc7z020clg484-1" ConstrsSet="dme_m1_bd_modulator_0_0" Description="Default settings for Implementation." AutoIncrementalCheckpoint="false" WriteIncrSynthDcp="false" SynthRun="dme_m1_bd_modulator_0_0_synth_1" IncludeInArchive="false" IsChild="false" GenFullBitstream="true" AutoIncrementalDir="$PSRCDIR/utils_1/imports/dme_m1_bd_modulator_0_0_impl_1" AutoRQSDir="$PSRCDIR/utils_1/imports/dme_m1_bd_modulator_0_0_impl_1">
       <Strategy Version="1" Minor="2">
-        <StratHandle Name="Vivado Implementation Defaults" Flow="Vivado Implementation 2022">
-          <Desc>Default settings for Implementation.</Desc>
-        </StratHandle>
+        <StratHandle Name="Vivado Implementation Defaults" Flow="Vivado Implementation 2022"/>
         <Step Id="init_design"/>
         <Step Id="opt_design"/>
         <Step Id="power_opt_design"/>
@@ -462,9 +450,7 @@
     </Run>
     <Run Id="dme_m1_bd_dme_pulse_gen_0_0_impl_1" Type="Ft2:EntireDesign" Part="xc7z020clg484-1" ConstrsSet="dme_m1_bd_dme_pulse_gen_0_0" Description="Default settings for Implementation." AutoIncrementalCheckpoint="false" WriteIncrSynthDcp="false" SynthRun="dme_m1_bd_dme_pulse_gen_0_0_synth_1" IncludeInArchive="false" IsChild="false" GenFullBitstream="true" AutoIncrementalDir="$PSRCDIR/utils_1/imports/dme_m1_bd_dme_pulse_gen_0_0_impl_1" AutoRQSDir="$PSRCDIR/utils_1/imports/dme_m1_bd_dme_pulse_gen_0_0_impl_1">
       <Strategy Version="1" Minor="2">
-        <StratHandle Name="Vivado Implementation Defaults" Flow="Vivado Implementation 2022">
-          <Desc>Default settings for Implementation.</Desc>
-        </StratHandle>
+        <StratHandle Name="Vivado Implementation Defaults" Flow="Vivado Implementation 2022"/>
         <Step Id="init_design"/>
         <Step Id="opt_design"/>
         <Step Id="power_opt_design"/>
@@ -481,9 +467,7 @@
     </Run>
     <Run Id="dme_m1_bd_processing_system7_0_0_impl_1" Type="Ft2:EntireDesign" Part="xc7z020clg484-1" ConstrsSet="dme_m1_bd_processing_system7_0_0" Description="Default settings for Implementation." AutoIncrementalCheckpoint="false" WriteIncrSynthDcp="false" SynthRun="dme_m1_bd_processing_system7_0_0_synth_1" IncludeInArchive="false" IsChild="false" GenFullBitstream="true" AutoIncrementalDir="$PSRCDIR/utils_1/imports/dme_m1_bd_processing_system7_0_0_impl_1" AutoRQSDir="$PSRCDIR/utils_1/imports/dme_m1_bd_processing_system7_0_0_impl_1">
       <Strategy Version="1" Minor="2">
-        <StratHandle Name="Vivado Implementation Defaults" Flow="Vivado Implementation 2022">
-          <Desc>Default settings for Implementation.</Desc>
-        </StratHandle>
+        <StratHandle Name="Vivado Implementation Defaults" Flow="Vivado Implementation 2022"/>
         <Step Id="init_design"/>
         <Step Id="opt_design"/>
         <Step Id="power_opt_design"/>
@@ -500,9 +484,7 @@
     </Run>
     <Run Id="dme_m1_bd_auto_pc_0_impl_1" Type="Ft2:EntireDesign" Part="xc7z020clg484-1" ConstrsSet="dme_m1_bd_auto_pc_0" Description="Default settings for Implementation." AutoIncrementalCheckpoint="false" WriteIncrSynthDcp="false" SynthRun="dme_m1_bd_auto_pc_0_synth_1" IncludeInArchive="false" IsChild="false" GenFullBitstream="true" AutoIncrementalDir="$PSRCDIR/utils_1/imports/dme_m1_bd_auto_pc_0_impl_1" AutoRQSDir="$PSRCDIR/utils_1/imports/dme_m1_bd_auto_pc_0_impl_1">
       <Strategy Version="1" Minor="2">
-        <StratHandle Name="Vivado Implementation Defaults" Flow="Vivado Implementation 2022">
-          <Desc>Default settings for Implementation.</Desc>
-        </StratHandle>
+        <StratHandle Name="Vivado Implementation Defaults" Flow="Vivado Implementation 2022"/>
         <Step Id="init_design"/>
         <Step Id="opt_design"/>
         <Step Id="power_opt_design"/>
