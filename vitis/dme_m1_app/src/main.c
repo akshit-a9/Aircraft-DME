@@ -17,7 +17,7 @@ int main(void)
     xil_printf("DME pulse-pair generator running at %lu pps\r\n", pps);
 
     while (1) {
-        xil_printf("\r\nNew rate in pairs/s (1-2500): ");
+        xil_printf("\r\nNew rate in pairs/s (1-2222): "); // One pair takes 450us; so max throughput of the generator.
         if (scanf("%lu", &pps) != 1) {
             getchar();                          /* drop the bad character */
             continue;
