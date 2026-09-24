@@ -16,8 +16,7 @@ module pulse_pair_core #(
     input  wire                enable,
     input  wire [31:0]         period_cyc,
     output wire [ENV_BITS-1:0] envelope,
-    output reg                 pair_start,
-    output wire                pulse_active     // high while pulse 1 or pulse 2 is on (for the ILA)
+    output reg                 pair_start
 );
     localparam AW       = $clog2(WIDTH_CYC);    // 13 address bits for 5000 samples
     localparam P2_START = WIDTH_CYC + GAP_CYC;  // 40000: pulse 2 starts 350 us after pulse 1 ends
@@ -49,6 +48,5 @@ module pulse_pair_core #(
         pair_start <= enable && (t == 32'd0);
     end
 
-    assign envelope     = active ? rom_q : {ENV_BITS{1'b0}};
-    assign pulse_active = active;
+    assign envelope = active ? rom_q : {ENV_BITS{1'b0}};
 endmodule
