@@ -26,3 +26,6 @@ platform generate
 platform active {dme_m1_bd_wrapper}
 platform config -updatehw {D:/Source_Codes/01_Ongoing/Aircraft-DME/sw/dme_m1_bd_wrapper.xsa}
 platform generate -domains 
+platform active {dme_m1_bd_wrapper}
+platform config -updatehw {D:/Source_Codes/01_Ongoing/Aircraft-DME/sw/dme_m1_bd_wrapper.xsa}
+platform generate -domains 
