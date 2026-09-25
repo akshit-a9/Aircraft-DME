@@ -34,6 +34,10 @@ int main(void)
         u32 after  = dme_pair_count();
         xil_printf("set %lu pps -> measured %lu pairs in 1 s\r\n",
                    pps, (unsigned long)(after - before));
+        
+        u32 n = dme_ila_decimation();
+        xil_printf("ILA: 1 sample = %lu cycles, window = %lu us\r\n",
+                   (unsigned long)n, (unsigned long)(n * DME_ILA_DEPTH / 100u));
     }
     return 0;
 }
