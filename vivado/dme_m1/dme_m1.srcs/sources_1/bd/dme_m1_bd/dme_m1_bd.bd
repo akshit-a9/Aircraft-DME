@@ -1512,7 +1512,7 @@
             "value": "2"
           },
           "C_DATA_DEPTH": {
-            "value": "32768"
+            "value": "65536"
           },
           "C_EN_STRG_QUAL": {
             "value": "1"
@@ -1521,7 +1521,7 @@
             "value": "Native"
           },
           "C_NUM_OF_PROBES": {
-            "value": "5"
+            "value": "4"
           },
           "C_PROBE0_WIDTH": {
             "value": "12"
@@ -1530,7 +1530,7 @@
             "value": "12"
           },
           "C_PROBE4_WIDTH": {
-            "value": "32"
+            "value": "1"
           }
         }
       },
@@ -1587,16 +1587,10 @@
           "ila_0/probe2"
         ]
       },
-      "dme_pulse_gen_0_pulse_active": {
+      "dme_pulse_gen_0_sample_en": {
         "ports": [
-          "dme_pulse_gen_0/pulse_active",
+          "dme_pulse_gen_0/sample_en",
           "ila_0/probe3"
-        ]
-      },
-      "dme_pulse_gen_0_tstamp": {
-        "ports": [
-          "dme_pulse_gen_0/tstamp",
-          "ila_0/probe4"
         ]
       },
       "modulator_0_mod_out": {

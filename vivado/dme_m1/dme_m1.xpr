@@ -60,20 +60,20 @@
     <Option Name="IPStaticSourceDir" Val="$PIPUSERFILESDIR/ipstatic"/>
     <Option Name="EnableBDX" Val="FALSE"/>
     <Option Name="DSABoardId" Val="zedboard"/>
-    <Option Name="WTXSimLaunchSim" Val="20"/>
+    <Option Name="WTXSimLaunchSim" Val="22"/>
     <Option Name="WTModelSimLaunchSim" Val="0"/>
     <Option Name="WTQuestaLaunchSim" Val="0"/>
     <Option Name="WTIesLaunchSim" Val="0"/>
     <Option Name="WTVcsLaunchSim" Val="0"/>
     <Option Name="WTRivieraLaunchSim" Val="0"/>
     <Option Name="WTActivehdlLaunchSim" Val="0"/>
-    <Option Name="WTXSimExportSim" Val="2"/>
-    <Option Name="WTModelSimExportSim" Val="2"/>
-    <Option Name="WTQuestaExportSim" Val="2"/>
+    <Option Name="WTXSimExportSim" Val="3"/>
+    <Option Name="WTModelSimExportSim" Val="3"/>
+    <Option Name="WTQuestaExportSim" Val="3"/>
     <Option Name="WTIesExportSim" Val="0"/>
-    <Option Name="WTVcsExportSim" Val="2"/>
-    <Option Name="WTRivieraExportSim" Val="2"/>
-    <Option Name="WTActivehdlExportSim" Val="2"/>
+    <Option Name="WTVcsExportSim" Val="3"/>
+    <Option Name="WTRivieraExportSim" Val="3"/>
+    <Option Name="WTActivehdlExportSim" Val="3"/>
     <Option Name="GenerateIPUpgradeLog" Val="TRUE"/>
     <Option Name="XSimRadix" Val="hex"/>
     <Option Name="XSimTimeUnit" Val="ns"/>
@@ -104,20 +104,20 @@
           <Attr Name="UsedIn" Val="implementation"/>
           <Attr Name="UsedIn" Val="simulation"/>
         </FileInfo>
-        <CompFileExtendedInfo CompFileName="dme_m1_bd.bd" FileRelPathName="ip/dme_m1_bd_dme_pulse_gen_0_0/dme_m1_bd_dme_pulse_gen_0_0.xci">
-          <Proxy FileSetName="dme_m1_bd_dme_pulse_gen_0_0"/>
+        <CompFileExtendedInfo CompFileName="dme_m1_bd.bd" FileRelPathName="ip/dme_m1_bd_modulator_0_0/dme_m1_bd_modulator_0_0.xci">
+          <Proxy FileSetName="dme_m1_bd_modulator_0_0"/>
+        </CompFileExtendedInfo>
+        <CompFileExtendedInfo CompFileName="dme_m1_bd.bd" FileRelPathName="ip/dme_m1_bd_processing_system7_0_0/dme_m1_bd_processing_system7_0_0.xci">
+          <Proxy FileSetName="dme_m1_bd_processing_system7_0_0"/>
         </CompFileExtendedInfo>
         <CompFileExtendedInfo CompFileName="dme_m1_bd.bd" FileRelPathName="ip/dme_m1_bd_rst_ps7_0_100M_0/dme_m1_bd_rst_ps7_0_100M_0.xci">
           <Proxy FileSetName="dme_m1_bd_rst_ps7_0_100M_0"/>
         </CompFileExtendedInfo>
-        <CompFileExtendedInfo CompFileName="dme_m1_bd.bd" FileRelPathName="ip/dme_m1_bd_modulator_0_0/dme_m1_bd_modulator_0_0.xci">
-          <Proxy FileSetName="dme_m1_bd_modulator_0_0"/>
-        </CompFileExtendedInfo>
         <CompFileExtendedInfo CompFileName="dme_m1_bd.bd" FileRelPathName="ip/dme_m1_bd_ila_0_0/dme_m1_bd_ila_0_0.xci">
           <Proxy FileSetName="dme_m1_bd_ila_0_0"/>
         </CompFileExtendedInfo>
-        <CompFileExtendedInfo CompFileName="dme_m1_bd.bd" FileRelPathName="ip/dme_m1_bd_processing_system7_0_0/dme_m1_bd_processing_system7_0_0.xci">
-          <Proxy FileSetName="dme_m1_bd_processing_system7_0_0"/>
+        <CompFileExtendedInfo CompFileName="dme_m1_bd.bd" FileRelPathName="ip/dme_m1_bd_dme_pulse_gen_0_0/dme_m1_bd_dme_pulse_gen_0_0.xci">
+          <Proxy FileSetName="dme_m1_bd_dme_pulse_gen_0_0"/>
         </CompFileExtendedInfo>
       </File>
       <File Path="$PGENDIR/sources_1/bd/dme_m1_bd/hdl/dme_m1_bd_wrapper.v">
