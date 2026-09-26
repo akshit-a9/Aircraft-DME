@@ -1,49 +1,68 @@
 # Aircraft DME – Hardware/Software Co-Design
 
-This is the repo for the course project for the course - EEE G626 : Hardware Software Codesign.
+Course project for **EEE G626: Hardware Software Codesign**.
+Project log: [Click Here](https://1drv.ms/w/c/06f09f519dbeff77/IQCykgljnG60RaGp86mgqrDcAasBfqD8U_PZJCh41xIaxtE?e=S0UaEu)
 
-Link for the Project Log : [Click Here](https://1drv.ms/w/c/06f09f519dbeff77/IQCykgljnG60RaGp86mgqrDcAasBfqD8U_PZJCh41xIaxtE?e=S0UaEu)
+## About
 
-## About the Project
+A **DME (Distance Measuring Equipment)** tells an aircraft how far it is from a ground station. The aircraft sends pairs of radio pulses; the station replies; the round-trip time gives the distance.
 
-A **DME (Distance Measuring Equipment)** is an aircraft navigation aid. The airborne unit sends pairs of shaped RF pulses to a ground station, which replies after a fixed delay. The round-trip time gives the slant distance to the station.
+This project builds the aircraft's transmitter on a **ZedBoard**:
 
-This project implements a DME interrogator transmit chain on a **Zynq-7000 (ZedBoard, xc7z020clg484-1)** using Vivado/Vitis 2022.2. The work is split between:
+- The **FPGA** creates the pulse pairs and puts them on a 1 MHz carrier.
+- The **processor** runs a C program where you type the pulse rate, and it checks the board is sending that many pairs per second.
 
-- **PL (FPGA fabric):** pulse-pair envelope generation, 1 MHz carrier (DDS) and modulation.
-- **PS (ARM Cortex-A9):** configures the pulse-pair rate over AXI-Lite and checks it by counting generated pairs.
-
-## Work Done So Far
-
-- [x] Python script to generate the raised-cosine (sin²) pulse-shape LUT (`.mem` file).
-- [x] `pulse_pair_core` – generates the pulse-pair envelope from the ROM (50 µs pulse width, 350 µs gap from the end of pulse 1 to the start of pulse 2, at 100 MHz.), with a software-set pair period.
-- [x] 1 MHz DDS carrier (Xilinx DDS Compiler IP).
-- [x] `modulator` – multiplies the envelope with the carrier.
-- [x] Testbenches for the pulse-pair core and the complete transmit chain.
-- [x] Pulse generator packaged as an AXI-Lite custom IP (`dme_pulse_gen`) with a C driver.
-- [x] Block design (Zynq PS + pulse gen + DDS + modulator + ILA), HDL wrapper, bitstream generated and hardware exported.
-- [x] Vitis platform and bare-metal application: sets the rate (default 27 pps, range 1–2222) over UART and reports the measured pairs per second.
-
-## Folder Structure
+## The pulse pair
 
 ```
-Aircraft-DME/
-├── Project_Details.pptx   # Project description / parameters
-├── rtl/                   # Standalone Verilog sources
-│   ├── pulse_pair_core.v  #   Pulse-pair envelope generator
-│   ├── modulator.v        #   Envelope x carrier multiplier
-│   └── raised_cosine_5000.mem
-├── sim/                   # Testbenches
-│   ├── tb_pulse_pair_core.v
-│   └── tb_tx_chain.v      #   Full transmit chain (envelope + DDS + modulator)
-├── scripts/               # Python LUT generators (raised cosine, sine)
-├── ip_repo/
-│   └── dme_pulse_gen_1_0/ # Packaged AXI-Lite pulse generator IP (HDL + drivers)
-├── sw/                    # Reference copy of the driver and main application
-├── vivado/
-│   └── dme_m1/            # Vivado project and block design (dme_m1_bd)
-└── vitis/
-    ├── dme_m1_bd_wrapper/ # Vitis hardware platform (from exported XSA)
-    ├── dme_m1_app/        # Bare-metal application
-    └── dme_m1_app_system/ # Vitis system project
+  pulse 1                        pulse 2
+ ┌──────┐                       ┌──────┐
+─┘      └───────────────────────┘      └───── ... next pair
+ |50 µs |<──── 350 µs gap ────> |50 µs |
 ```
+
+- Each pulse: **50 µs**
+- Gap between the pulses: **350 µs**
+- One full pair: **450 µs**
+- Rate: **1 to 2222 pairs per second** (default 27)
+
+## Recent changes
+
+- The 350 µs is now the **gap between the pulses** (it used to be start-to-start).
+- The maximum rate went from 2500 to **2222** pairs per second, since a pair now takes 450 µs.
+- The on-chip debugger (ILA) now shows **two full pulse pairs at any rate**, on a real time scale.
+- Removed two debug signals that are no longer needed.
+- The simulation now checks the pulse and gap lengths automatically.
+- Also tested on a Zybo Z7-20 board (branch `zybo-z7-test`).
+
+## Folders
+
+| Folder | Contents |
+|---|---|
+| `rtl/` | FPGA code: pulse generator and modulator |
+| `sim/` | Simulations |
+| `scripts/` | Python scripts that make the pulse-shape table |
+| `ip_repo/` | The pulse generator packaged for Vivado |
+| `sw/` | Copy of the C program |
+| `vivado/` | Vivado project |
+| `vitis/` | Vitis project (the C program for the board) |
+
+## How to run
+
+You need **Vivado and Vitis 2022.2** and a **ZedBoard** with two USB cables (PROG and UART).
+
+1. **Clone** to `D:\Source_Codes\01_Ongoing\Aircraft-DME`. The Vitis project expects this folder.
+   ```
+   git clone https://github.com/akshit-a9/Aircraft-DME.git D:\Source_Codes\01_Ongoing\Aircraft-DME
+   ```
+2. **Build the FPGA design:** open `vivado/dme_m1/dme_m1.xpr` in Vivado and click *Generate Bitstream*. Then use *File → Export → Export Hardware* (tick *Include bitstream*) and save it in the `sw` folder.
+3. **Build the program:** open Vitis with the `vitis` folder as the workspace, and import the three projects (*File → Import → Eclipse workspace*). Right-click `dme_m1_bd_wrapper` → *Update Hardware Specification* → pick the file you exported. Then build `dme_m1_bd_wrapper` and `dme_m1_app_system`.
+4. **Run:** set the board's boot jumpers to JTAG and switch it on. Open a serial terminal at **115200 baud**. In Vitis, *Run As* on `dme_m1_app`, with *Program FPGA* ticked.
+5. The terminal shows the current rate. Type a new rate (1–2222); the program replies with the number of pairs it counted.
+
+## Viewing the pulses (ILA)
+
+1. With the program running, open Vivado's *Hardware Manager* and connect to the board. Don't click *Program Device*; that stops the pulses.
+2. Load the probes file `vivado/dme_m1/dme_m1.runs/impl_1/dme_m1_bd_wrapper.ltx`.
+3. Set the capture mode to **BASIC**, trigger on **`pair_start == 1`**, and capture when **`sample_en == 1`**.
+4. Run the trigger. Two pulse pairs appear. To convert a sample number to time, multiply by **N × 10 ns**; the program prints N whenever you change the rate.

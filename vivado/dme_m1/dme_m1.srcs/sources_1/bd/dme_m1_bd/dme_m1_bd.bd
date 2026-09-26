@@ -1,7 +1,7 @@
 {
   "design": {
     "design_info": {
-      "boundary_crc": "0x8D7183D853FCB961",
+      "boundary_crc": "0xCC6CFA535221FB6E",
       "device": "xc7z020clg484-1",
       "gen_directory": "../../../../dme_m1.gen/sources_1/bd/dme_m1_bd",
       "name": "dme_m1_bd",
@@ -16,13 +16,12 @@
           "auto_pc": ""
         }
       },
+      "rst_ps7_0_100M": "",
       "dds_compiler_0": "",
       "modulator_0": "",
       "ila_0": "",
       "dme_pulse_gen_0": "",
-      "processing_system7_0": "",
-      "rst_ps7_0_100M": "",
-      "da2_interface_0": ""
+      "processing_system7_0": ""
     },
     "interface_ports": {
       "DDR": {
@@ -192,17 +191,6 @@
             "direction": "IO"
           }
         }
-      }
-    },
-    "ports": {
-      "da2_sync": {
-        "direction": "O"
-      },
-      "da2_dina": {
-        "direction": "O"
-      },
-      "da2_sclk": {
-        "direction": "O"
       }
     },
     "components": {
@@ -419,6 +407,12 @@
           }
         }
       },
+      "rst_ps7_0_100M": {
+        "vlnv": "xilinx.com:ip:proc_sys_reset:5.0",
+        "xci_name": "dme_m1_bd_rst_ps7_0_100M_0",
+        "xci_path": "ip\\dme_m1_bd_rst_ps7_0_100M_0\\dme_m1_bd_rst_ps7_0_100M_0.xci",
+        "inst_hier_path": "rst_ps7_0_100M"
+      },
       "dds_compiler_0": {
         "vlnv": "xilinx.com:ip:dds_compiler:6.0",
         "xci_name": "dme_m1_bd_dds_compiler_0_0",
@@ -591,7 +585,7 @@
             "value": "2"
           },
           "C_DATA_DEPTH": {
-            "value": "32768"
+            "value": "65536"
           },
           "C_EN_STRG_QUAL": {
             "value": "1"
@@ -600,7 +594,7 @@
             "value": "Native"
           },
           "C_NUM_OF_PROBES": {
-            "value": "5"
+            "value": "4"
           },
           "C_PROBE0_WIDTH": {
             "value": "12"
@@ -609,12 +603,12 @@
             "value": "12"
           },
           "C_PROBE4_WIDTH": {
-            "value": "32"
+            "value": "1"
           }
         }
       },
       "dme_pulse_gen_0": {
-        "vlnv": "xilinx.com:user:dme_pulse_gen:1.2",
+        "vlnv": "xilinx.com:user:dme_pulse_gen:1.0",
         "xci_name": "dme_m1_bd_dme_pulse_gen_0_0",
         "xci_path": "ip\\dme_m1_bd_dme_pulse_gen_0_0\\dme_m1_bd_dme_pulse_gen_0_0.xci",
         "inst_hier_path": "dme_pulse_gen_0"
@@ -2385,67 +2379,6 @@
             }
           }
         }
-      },
-      "rst_ps7_0_100M": {
-        "vlnv": "xilinx.com:ip:proc_sys_reset:5.0",
-        "xci_name": "dme_m1_bd_rst_ps7_0_100M_0",
-        "xci_path": "ip\\dme_m1_bd_rst_ps7_0_100M_0\\dme_m1_bd_rst_ps7_0_100M_0.xci",
-        "inst_hier_path": "rst_ps7_0_100M"
-      },
-      "da2_interface_0": {
-        "vlnv": "xilinx.com:module_ref:da2_interface:1.0",
-        "xci_name": "dme_m1_bd_da2_interface_0_0",
-        "xci_path": "ip\\dme_m1_bd_da2_interface_0_0\\dme_m1_bd_da2_interface_0_0.xci",
-        "inst_hier_path": "da2_interface_0",
-        "reference_info": {
-          "ref_type": "hdl",
-          "ref_name": "da2_interface",
-          "boundary_crc": "0x0"
-        },
-        "ports": {
-          "clk": {
-            "type": "clk",
-            "direction": "I",
-            "parameters": {
-              "ASSOCIATED_RESET": {
-                "value": "rst",
-                "value_src": "constant"
-              },
-              "FREQ_HZ": {
-                "value": "100000000",
-                "value_src": "user_prop"
-              },
-              "CLK_DOMAIN": {
-                "value": "dme_m1_bd_processing_system7_0_0_FCLK_CLK0",
-                "value_src": "default_prop"
-              }
-            }
-          },
-          "rst": {
-            "type": "rst",
-            "direction": "I",
-            "parameters": {
-              "POLARITY": {
-                "value": "ACTIVE_HIGH",
-                "value_src": "const_prop"
-              }
-            }
-          },
-          "waveout": {
-            "direction": "I",
-            "left": "11",
-            "right": "0"
-          },
-          "ss": {
-            "direction": "O"
-          },
-          "mosi": {
-            "direction": "O"
-          },
-          "sclk": {
-            "direction": "O"
-          }
-        }
       }
     },
     "interface_nets": {
@@ -2481,24 +2414,6 @@
       }
     },
     "nets": {
-      "da2_interface_0_mosi": {
-        "ports": [
-          "da2_interface_0/mosi",
-          "da2_dina"
-        ]
-      },
-      "da2_interface_0_sclk": {
-        "ports": [
-          "da2_interface_0/sclk",
-          "da2_sclk"
-        ]
-      },
-      "da2_interface_0_ss": {
-        "ports": [
-          "da2_interface_0/ss",
-          "da2_sync"
-        ]
-      },
       "dme_pulse_gen_0_envelope": {
         "ports": [
           "dme_pulse_gen_0/envelope",
@@ -2512,38 +2427,30 @@
           "ila_0/probe2"
         ]
       },
-      "dme_pulse_gen_0_pulse_active": {
+      "dme_pulse_gen_0_sample_en": {
         "ports": [
-          "dme_pulse_gen_0/pulse_active",
+          "dme_pulse_gen_0/sample_en",
           "ila_0/probe3"
-        ]
-      },
-      "dme_pulse_gen_0_tstamp": {
-        "ports": [
-          "dme_pulse_gen_0/tstamp",
-          "ila_0/probe4"
         ]
       },
       "modulator_0_mod_out": {
         "ports": [
           "modulator_0/mod_out",
-          "ila_0/probe1",
-          "da2_interface_0/waveout"
+          "ila_0/probe1"
         ]
       },
       "processing_system7_0_FCLK_CLK0": {
         "ports": [
           "processing_system7_0/FCLK_CLK0",
           "ps7_0_axi_periph/S00_ACLK",
+          "rst_ps7_0_100M/slowest_sync_clk",
           "ps7_0_axi_periph/M00_ACLK",
           "ps7_0_axi_periph/ACLK",
           "dds_compiler_0/aclk",
           "modulator_0/aclk",
           "ila_0/clk",
           "dme_pulse_gen_0/s00_axi_aclk",
-          "processing_system7_0/M_AXI_GP0_ACLK",
-          "rst_ps7_0_100M/slowest_sync_clk",
-          "da2_interface_0/clk"
+          "processing_system7_0/M_AXI_GP0_ACLK"
         ]
       },
       "processing_system7_0_FCLK_RESET0_N": {
@@ -2559,12 +2466,6 @@
           "ps7_0_axi_periph/M00_ARESETN",
           "ps7_0_axi_periph/ARESETN",
           "dme_pulse_gen_0/s00_axi_aresetn"
-        ]
-      },
-      "rst_ps7_0_100M_peripheral_reset": {
-        "ports": [
-          "rst_ps7_0_100M/peripheral_reset",
-          "da2_interface_0/rst"
         ]
       }
     },
