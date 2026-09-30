@@ -51,9 +51,9 @@ This project builds the aircraft's transmitter on a **ZedBoard**:
 
 You need **Vivado and Vitis 2022.2** and a **ZedBoard** with two USB cables (PROG and UART).
 
-1. **Clone** to `D:\Source_Codes\01_Ongoing\Aircraft-DME`. The Vitis project expects this folder.
+1. **Clone** to `D:\Source_Codes\01_Ongoing\01_Aircraft_DME`. The Vitis project expects this folder.
    ```
-   git clone https://github.com/akshit-a9/Aircraft-DME.git D:\Source_Codes\01_Ongoing\Aircraft-DME
+   git clone https://github.com/akshit-a9/Aircraft-DME.git D:\Source_Codes\01_Ongoing\01_Aircraft_DME
    ```
 2. **Build the FPGA design:** open `vivado/dme_m1/dme_m1.xpr` in Vivado and click *Generate Bitstream*. Then use *File → Export → Export Hardware* (tick *Include bitstream*) and save it in the `sw` folder.
 3. **Build the program:** open Vitis with the `vitis` folder as the workspace, and import the three projects (*File → Import → Eclipse workspace*). Right-click `dme_m1_bd_wrapper` → *Update Hardware Specification* → pick the file you exported. Then build `dme_m1_bd_wrapper` and `dme_m1_app_system`.
