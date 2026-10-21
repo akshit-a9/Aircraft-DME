@@ -3,7 +3,7 @@
 <!--                                                         -->
 <!-- Copyright 1986-2022 Xilinx, Inc. All Rights Reserved.   -->
 
-<Project Version="7" Minor="61" Path="C:/Users/ayush/Projects/BITS_SEM_3/Aircraft-DME/vivado/dme_m1/dme_m1.xpr">
+<Project Version="7" Minor="61" Path="D:/Source_Codes/01_Ongoing/Aircraft-DME/vivado/dme_m1/dme_m1.xpr">
   <DefaultLaunch Dir="$PRUNDIR"/>
   <Configuration>
     <Option Name="Id" Val="2c6d7dba83dc4ea3b07db63bf31f835e"/>

@@ -37,15 +37,15 @@ int main(void)
 
     dme_init(DME_BASE);
     dme_set_rate(pps);
-    dme_enable(1);
-    xil_printf("DME pulse-pair generator running at %lu pps\r\n", pps);
 
     if (intc_init() != 0)
         xil_printf("interrupt controller setup failed\r\n");
     dme_rx_init(RX_BASE);
     intc_connect(RX_IRQ_ID, dme_rx_isr, NULL);
-    dme_rx_enable(1);
-    xil_printf("DME receiver running, one interrupt per valid pair\r\n");
+    dme_rx_enable(1);                           /* receiver listening before the first pair */
+
+    dme_enable(1);
+    xil_printf("DME running at %lu pps, receiver armed\r\n", pps);
 
     while (1) {
         xil_printf("\r\nNew rate in pairs/s (1-2222): "); // One pair takes 450us; so max throughput of the generator.

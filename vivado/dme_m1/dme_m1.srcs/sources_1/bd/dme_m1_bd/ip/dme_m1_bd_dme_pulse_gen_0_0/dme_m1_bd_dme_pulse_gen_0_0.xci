@@ -2,7 +2,7 @@
   "schema": "xilinx.com:schema:json_instance:1.0",
   "ip_inst": {
     "xci_name": "dme_m1_bd_dme_pulse_gen_0_0",
-    "cell_name": "dme_pulse_gen_0",
+    "cell_name": "dme_tx/dme_pulse_gen_0",
     "component_reference": "xilinx.com:user:dme_pulse_gen:1.0",
     "ip_revision": "4",
     "gen_directory": "../../../../../../dme_m1.gen/sources_1/bd/dme_m1_bd/ip/dme_m1_bd_dme_pulse_gen_0_0",

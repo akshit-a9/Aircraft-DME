@@ -15,8 +15,8 @@ OUTS = *.o
 
 libs:
 	echo "Compiling dme_pulse_pair_detector..."
-	$(COMPILER) $(COMPILER_FLAGS) $(EXTRA_COMPILER_FLAGS) $(INCLUDES) $(LIBSOURCES)
-	$(ARCHIVER) -r ${RELEASEDIR}/${LIB} ${OUTS}
+	$(COMPILER) $(COMPILER_FLAGS) $(EXTRA_COMPILER_FLAGS) $(INCLUDES) $(wildcard *.c)
+	$(ARCHIVER) -r ${RELEASEDIR}/${LIB} $(wildcard *.o)
 	make clean
 
 include:
