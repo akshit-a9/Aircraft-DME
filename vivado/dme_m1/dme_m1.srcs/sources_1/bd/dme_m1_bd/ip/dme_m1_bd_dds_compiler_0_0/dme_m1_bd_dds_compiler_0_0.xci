@@ -2,7 +2,7 @@
   "schema": "xilinx.com:schema:json_instance:1.0",
   "ip_inst": {
     "xci_name": "dme_m1_bd_dds_compiler_0_0",
-    "cell_name": "dds_compiler_0",
+    "cell_name": "dme_tx/dds_compiler_0",
     "component_reference": "xilinx.com:ip:dds_compiler:6.0",
     "ip_revision": "22",
     "gen_directory": "../../../../../../dme_m1.gen/sources_1/bd/dme_m1_bd/ip/dme_m1_bd_dds_compiler_0_0",
