@@ -36,8 +36,8 @@ tx_p1 ───────┤► moving sum over AVG_N   P1 -> P2 check    LAST
 
 | Port | Dir | Width | Meaning |
 |---|---|---|---|
-| `rx_in` | in | 12 | Received samples, signed. Now `dme_tx/modulator_0/mod_out`; an ADC later |
-| `tx_p1` | in | 1 | 1-cycle strobe when a pair is transmitted (`dme_tx/dme_pulse_gen_0/pair_start`) |
+| `rx_in` | in | 12 | Received samples, signed. Aircraft: the ground station's `mod_out`. Ground station: the aircraft's `mod_out` |
+| `tx_p1` | in | 1 | 1-cycle strobe when a pair is transmitted (`dme_ac/dme_ac_tx/dme_pulse_gen_0/pair_start`). Unused in the ground station |
 | `irq` | out | 1 | High while a valid pair is waiting to be read (`pair_ready & IRQ_EN`). Level, active high |
 | `env` | out | 23 | Debug: the moving sum (envelope) |
 | `pulse` | out | 1 | Debug: high while inside a pulse |
@@ -114,7 +114,8 @@ plain pair decoder with `tx_p1` tied to 0 (planned for the ground station in Mil
 
 ## Registers
 
-Base address `XPAR_DME_PULSE_PAIR_DETEC_0_S00_AXI_BASEADDR` (0x43C10000 in the current design).
+Base addresses: aircraft `XPAR_DME_AC_DME_AC_RX_S00_AXI_BASEADDR` (0x43C10000), ground-station decoder
+`XPAR_DME_GS_DME_GS_RX_S00_AXI_BASEADDR` (0x43C20000).
 
 | Offset | Name | Access | Reset | Bits used | Meaning |
 |---|---|---|---|---|---|
@@ -174,32 +175,43 @@ The falling crossing of TH_LO only ends `pulse`. Pulse width is not checked.
 
 ## Block design
 
+Two instances. The aircraft one, `dme_ac/dme_ac_rx`:
+
 | IP pin | Connected to |
 |---|---|
-| `rx_in` | `dme_tx/modulator_0/mod_out` |
-| `tx_p1` | `dme_tx/dme_pulse_gen_0/pair_start` |
+| `rx_in` | `dme_gs/mod_out` (the ground station's reply) |
+| `tx_p1` | `dme_ac/dme_ac_tx/dme_pulse_gen_0/pair_start` |
 | `irq` | `processing_system7_0/IRQ_F2P[0]` (GIC interrupt ID 61) |
 | `env`, `pulse`, `pair_valid` | `ila_0` probes |
 | `s00_axi` | `ps7_0_axi_periph` |
 
-`dme_tx` is a block-design hierarchy holding the DDS, `dme_pulse_gen_0` and `modulator_0`.
+The ground-station decoder, `dme_gs/dme_gs_rx`, takes `dme_ac/mod_out` and drives
+`dme_ground_station_0/pair_valid_in`. It is built with `HAS_IRQ`, `HAS_TX_P1` and `HAS_DEBUG` off.
+
+`dme_ac/dme_ac_tx` is a block-design hierarchy holding the DDS, `dme_pulse_gen_0` and `modulator_0`.
 
 ## Driver: `dme_rx.c`
 
-The driver keeps one base address, so it talks to one receiver instance.
+Every register function takes the base address of one detector instance, so the same driver serves the
+aircraft receiver (`dme_ac_rx`) and the ground-station decoder (`dme_gs_rx`). Only one instance (the
+aircraft) uses the interrupt and the delay queue.
 
 | Function | What it does |
 |---|---|
-| `void dme_rx_init(UINTPTR base)` | Stores the base address, writes CTRL = 0 (off), writes STATUS = 1 (drops a stale pair) and empties the queue |
-| `void dme_rx_enable(int on)` | Writes CTRL = `ENABLE \| IRQ_EN` (0x5), or 0. Overwrites the whole register |
-| `void dme_rx_isr(void *ref)` | Interrupt handler: reads `PAIR_DELAY`, writes 1 to STATUS (irq drops), puts the delay in the queue. `ref` is unused |
+| `void dme_rx_init(UINTPTR base)` | Writes CTRL = 0 (off) and STATUS = 1 (drops a stale pair) |
+| `void dme_rx_enable(UINTPTR base, int on, int irq_on)` | Writes CTRL = `ENABLE`, plus `IRQ_EN` if `irq_on` (0x5 or 0x1), or 0. Overwrites the whole register. With `irq_on`, also empties the queue and resets the missed-pair count |
+| `void dme_rx_isr(void *ref)` | Interrupt handler. `ref` is the interrupting instance's base address. Reads `PAIR_DELAY` and `PAIR_COUNT`, writes 1 to STATUS (irq drops), queues the delay, and counts a `PAIR_COUNT` jump of more than 1 as missed pairs |
 | `int dme_rx_pop(u32 *delay)` | Takes the oldest queued delay. Returns 1 if there was one, 0 if the queue is empty |
-| `u32 dme_rx_pair_count(void)` | Reads `PAIR_COUNT` |
-| `u32 dme_rx_last_spacing(void)` | Reads `LAST_SPACING` |
-| `u32 dme_rx_reject_count(void)` | Reads `REJECT_COUNT` |
+| `void dme_rx_flush(void)` | Drops everything queued, e.g. after a range change |
+| `u32 dme_rx_missed(void)` | Valid pairs whose delay was overwritten before the handler read it |
+| `u32 dme_rx_pair_count(UINTPTR base)` | Reads `PAIR_COUNT` |
+| `u32 dme_rx_last_spacing(UINTPTR base)` | Reads `LAST_SPACING` |
+| `u32 dme_rx_reject_count(UINTPTR base)` | Reads `REJECT_COUNT` |
 
 - The queue holds 32 delays, about 1 s at 27 pairs/s. The handler writes, the main loop reads. If the
   main loop falls behind, `dme_rx_pop` skips the entries that were overwritten.
+- `missed` should stay 0. A pair is only lost if the handler runs more than ~425 µs late, the shortest
+  time between two valid pairs.
 - The handler must clear STATUS. The interrupt is level-sensitive, so otherwise it fires again
   immediately, forever.
 - There are no setter functions for OFFSET, AVG_N, the thresholds, EXPECTED or TOL; the defaults are
@@ -219,28 +231,26 @@ and clean and rebuild the platform.
 | `int intc_init(void)` | Sets up the GIC (`XPAR_SCUGIC_SINGLE_DEVICE_ID`) and enables CPU interrupts. Returns 0, or -1 on failure |
 | `int intc_connect(u32 irq_id, Xil_InterruptHandler handler, void *ref)` | Sets priority 0xA0 and level-high triggering, attaches the handler and enables the interrupt. Returns 0, or -1 on failure |
 
-For the receiver: `intc_connect(XPAR_FABRIC_DME_PULSE_PAIR_DETEC_0_IRQ_INTR, dme_rx_isr, NULL)` (ID 61).
+For the aircraft receiver: `intc_connect(XPAR_FABRIC_DME_AC_DME_AC_RX_IRQ_INTR, dme_rx_isr, (void *)base)`
+(ID 61).
 
 ## Main program: `main.c`
 
-1. Set up the pulse generator at 27 pairs/s, but leave it off.
-2. Set up the GIC, the receiver and its interrupt, and enable the receiver.
-3. Enable the generator. The receiver is listening before the first pair, which avoids a startup reject.
-4. Loop: read a new rate from the UART, set it, and count transmitted and received pairs for 1 s.
+Since Milestone 3 the main program runs the whole loop (transmitter, ground station, aircraft receiver)
+and prints the measured distance; see the ground-station documentation for the commands and output.
+The receiver-related parts:
 
-Expected output at 27 pairs/s:
+1. Initialise both detectors (off), connect `dme_ac_rx`'s interrupt, then enable `dme_gs_rx` (no
+   interrupt) and `dme_ac_rx` (with interrupt) before the transmitter starts, which avoids a startup reject.
+2. Calibrate: with the ground station at 0 NM, average 27 `PAIR_DELAY` values into `PAIR_DELAY_0`
+   (47,767 cycles in simulation).
+3. Once a second, pop the queued delays and turn each into a distance:
+   `(PAIR_DELAY - PAIR_DELAY_0) / 1235.6` cycles per NM.
 
-```
-set 27 pps -> measured 27 pairs in 1 s
-rx: 27 valid pairs in 1 s, spacing 40000 cycles, rejects 0
-rx: delay 1380..1391 cycles over the last 27 pairs
-ILA: 1 sample = 64 cycles, window = 41943 us
-```
+The UART is read without blocking (`XUartPs_IsReceiveData`), so the loop never stops waiting for input.
 
 `rejects` is cumulative since power-on. It may be 1–2 after changing the rate, because a rate change can
 cut a pair in half. It should stay constant while the rate is steady.
-
-`scanf` blocks the loop while waiting for input. The queue keeps the last 32 delays meanwhile.
 
 ## Simulation: `tb_rx_chain.v`
 

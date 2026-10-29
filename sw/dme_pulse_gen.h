@@ -7,7 +7,7 @@
 #define DME_WIDTH_CYC       5000u        /* 50 us pulse                    */
 #define DME_GAP_CYC         35000u       /* 350 us end of pulse 1 -> start of pulse 2 */
 #define DME_MIN_PERIOD_CYC  (2u * DME_WIDTH_CYC + DME_GAP_CYC)   /* 45000 = 450 us */
-#define DME_ILA_DEPTH       65536u       /* must match ila_0 Sample Data Depth */
+#define DME_ILA_DEPTH       65536u      /* must match ila_0 Sample Data Depth */
 
 void dme_init(UINTPTR base);
 int  dme_set_rate(u32 pairs_per_sec);

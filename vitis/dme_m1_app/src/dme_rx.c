@@ -13,30 +13,43 @@
 
 #define QUEUE_LEN    32u        /* delays kept between main-loop reads (~1 s at 27 pps) */
 
-static UINTPTR rx_base;
 static volatile u32 queue[QUEUE_LEN];
 static volatile u32 head, tail;   /* free-running; ISR writes head, main reads tail */
+static volatile u32 last_count;   /* PAIR_COUNT seen by the previous interrupt       */
+static volatile u32 missed;       /* valid pairs whose delay was never read          */
 
 void dme_rx_init(UINTPTR base)
 {
-    rx_base = base;
-    Xil_Out32(rx_base + REG_CTRL, 0);           /* start with the receiver off */
-    Xil_Out32(rx_base + REG_STATUS, 1);         /* drop any stale pair ready   */
-    head = tail = 0;
+    Xil_Out32(base + REG_CTRL, 0);              /* start with the receiver off */
+    Xil_Out32(base + REG_STATUS, 1);            /* drop any stale pair ready   */
 }
 
-void dme_rx_enable(int on)
+/* irq_on: this instance interrupts the CPU and feeds the delay queue */
+void dme_rx_enable(UINTPTR base, int on, int irq_on)
 {
-    Xil_Out32(rx_base + REG_CTRL, on ? (CTRL_ENABLE | CTRL_IRQ_EN) : 0u);
+    if (on && irq_on) {
+        head = tail = 0;
+        missed = 0;
+        last_count = Xil_In32(base + REG_PAIR_COUNT);
+    }
+    Xil_Out32(base + REG_CTRL, on ? (CTRL_ENABLE | (irq_on ? CTRL_IRQ_EN : 0u)) : 0u);
 }
 
 /* One interrupt per valid pair: read the delay, acknowledge, queue it.
-   STATUS must be cleared or the level-high irq re-enters forever. */
+   STATUS must be cleared or the level-high irq re-enters forever.
+   A PAIR_COUNT jump of more than 1 means a pair arrived before the last one
+   was acknowledged, so its delay was overwritten. */
 void dme_rx_isr(void *ref)
 {
-    u32 delay = Xil_In32(rx_base + REG_PAIR_DELAY);
+    UINTPTR base  = (UINTPTR)ref;
+    u32     delay = Xil_In32(base + REG_PAIR_DELAY);
+    u32     count = Xil_In32(base + REG_PAIR_COUNT);
 
-    Xil_Out32(rx_base + REG_STATUS, 1);
+    Xil_Out32(base + REG_STATUS, 1);
+    if (count - last_count > 1)
+        missed += count - last_count - 1;
+    last_count = count;
+
     queue[head % QUEUE_LEN] = delay;
     head++;
 }
@@ -55,17 +68,28 @@ int dme_rx_pop(u32 *delay)
     return 1;
 }
 
-u32 dme_rx_pair_count(void)
+/* Drop everything queued so far (e.g. after changing the range) */
+void dme_rx_flush(void)
 {
-    return Xil_In32(rx_base + REG_PAIR_COUNT);
+    tail = head;
 }
 
-u32 dme_rx_last_spacing(void)
+u32 dme_rx_missed(void)
 {
-    return Xil_In32(rx_base + REG_LAST_SPACING);
+    return missed;
 }
 
-u32 dme_rx_reject_count(void)
+u32 dme_rx_pair_count(UINTPTR base)
 {
-    return Xil_In32(rx_base + REG_REJECT_COUNT);
+    return Xil_In32(base + REG_PAIR_COUNT);
+}
+
+u32 dme_rx_last_spacing(UINTPTR base)
+{
+    return Xil_In32(base + REG_LAST_SPACING);
+}
+
+u32 dme_rx_reject_count(UINTPTR base)
+{
+    return Xil_In32(base + REG_REJECT_COUNT);
 }

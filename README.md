@@ -7,13 +7,14 @@ Project log: [Click Here](https://1drv.ms/w/c/06f09f519dbeff77/IQCykgljnG60RaGp8
 
 A **DME (Distance Measuring Equipment)** tells an aircraft how far it is from a ground station. The aircraft sends pairs of radio pulses; the station replies; the round-trip time gives the distance.
 
-This project builds the aircraft's DME on a **ZedBoard**:
+This project builds both ends of a DME on a **ZedBoard**:
 
 - **Transmitter:** the FPGA creates the pulse pairs and puts them on a 1 MHz carrier.
-- **Receiver:** the FPGA recovers the pulses from the carrier, checks that two pulses form a valid pair, and interrupts the processor for each one. Details: [docs/receiver.md](docs/receiver.md).
-- **Processor:** a C program where you type the pulse rate. It checks that the board sends and receives that many pairs per second.
+- **Ground station:** decodes the pairs and replies after 50 µs plus the round trip for a range you set, with a speed and a reply efficiency. Details: [docs/ground_station.md](docs/ground_station.md).
+- **Receiver:** the FPGA recovers the reply from the carrier, checks that two pulses form a valid pair, and interrupts the processor for each one. Details: [docs/receiver.md](docs/receiver.md).
+- **Processor:** a C program where you type the range, speed, efficiency and pulse rate. It prints the measured distance every second.
 
-For now the receiver listens to the transmitter directly, inside the FPGA. The ground station comes next (Milestone 3).
+For now the two ends are wired together inside the FPGA. A real DAC/ADC path comes next (Milestone 4).
 
 ## The pulse pair
 
@@ -31,6 +32,7 @@ For now the receiver listens to the transmitter directly, inside the FPGA. The g
 
 ## Recent changes
 
+- **Ground station added** (Milestone 3): the `dme_ground_station` IP with a distance model (0–200 NM), range rate (±3000 kt) and reply efficiency, set from the UART. Tested on the ZedBoard: distance correct to ±0.01 NM. The block design is now split into `dme_ac` (aircraft) and `dme_gs` (ground station), and an ILA probe shows the time in µs since each interrogation.
 - **Receiver added** (Milestone 2): the `dme_pulse_pair_detector` IP, a driver, and interrupt handling. Tested on the ZedBoard: every pair detected, spacing exactly 400 µs.
 - The program now prints receiver results after every rate change.
 - The transmitter blocks (DDS, pulse generator, modulator) are grouped in a `dme_tx` hierarchy in the block design.
@@ -39,10 +41,10 @@ For now the receiver listens to the transmitter directly, inside the FPGA. The g
 
 | Folder | Contents |
 |---|---|
-| `rtl/` | FPGA code: pulse generator, modulator, envelope demodulator, pair detector |
+| `rtl/` | FPGA code: pulse generator, modulator, envelope demodulator, pair detector, ground-station reply logic |
 | `sim/` | Simulations |
 | `scripts/` | Python scripts that make the pulse-shape table |
-| `ip_repo/` | The pulse generator and the receiver, packaged for Vivado |
+| `ip_repo/` | The pulse generator, the receiver and the ground station, packaged for Vivado |
 | `sw/` | Copy of the C program |
 | `docs/` | Design documentation |
 | `vivado/` | Vivado project |
@@ -59,13 +61,12 @@ You need **Vivado and Vitis 2022.2** and a **ZedBoard** with two USB cables (PRO
 2. **Build the FPGA design:** open `vivado/dme_m1/dme_m1.xpr` in Vivado and click *Generate Bitstream*. Then use *File → Export → Export Hardware* (tick *Include bitstream*) and save it in the `sw` folder.
 3. **Build the program:** open Vitis with the `vitis` folder as the workspace, and import the three projects (*File → Import → Eclipse workspace*). Right-click `dme_m1_bd_wrapper` → *Update Hardware Specification* → pick the file you exported. Then build `dme_m1_bd_wrapper` and `dme_m1_app_system`.
 4. **Run:** set the board's boot jumpers to JTAG and switch it on. Open a serial terminal at **115200 baud**. In Vitis, *Run As* on `dme_m1_app`, with *Program FPGA* ticked.
-5. The terminal shows `DME running at 27 pps, receiver armed`. Type a new rate (1–2222). The program replies with the pairs sent and received in one second:
+5. The terminal shows `DME running at 27 pps, ground station replying`, calibrates, and then prints two lines every second:
    ```
-   set 27 pps -> measured 27 pairs in 1 s
-   rx: 27 valid pairs in 1 s, spacing 40000 cycles, rejects 0
-   rx: delay 1380..1391 cycles over the last 27 pairs
+   GS  range   100.00 NM      0 kt | rx  27  tx  27 100% (set 100%)  busy 0  bad 0
+   AC  meas    100.00 NM  27 pairs | tx  27  rx  27  bad 0  missed 0  gate 0  spread 100.00..100.01
    ```
-   `spacing` is in clock cycles (10 ns each), so 40000 = 400 µs. `rejects` counts since power-on.
+   `GS` is the ground station's set range, `AC` is the distance the aircraft measured. Type `r 100` (range), `v -600` (speed, knots), `e 50` (reply efficiency), `p 27` (rate), `c` (recalibrate) or `s` (pause the report). What each field means: [docs/ground_station.md](docs/ground_station.md#uart-commands-mainc).
 
 If the platform build fails with `cc1.exe: fatal error: *.c: Invalid argument`, the receiver's driver Makefile was regenerated by the IP packager: see the Makefile note in [docs/receiver.md](docs/receiver.md#driver-dme_rxc).
 
@@ -74,4 +75,4 @@ If the platform build fails with `cc1.exe: fatal error: *.c: Invalid argument`, 
 1. With the program running, open Vivado's *Hardware Manager* and connect to the board. Don't click *Program Device*; that stops the pulses.
 2. Load the probes file `vivado/dme_m1/dme_m1.runs/impl_1/dme_m1_bd_wrapper.ltx`.
 3. Set the capture mode to **BASIC**, trigger on **`pair_start == 1`**, and capture when **`sample_en == 1 OR pair_valid == 1`**.
-4. Run the trigger. Two pulse pairs appear, with the receiver's `env` (envelope), `pulse` and `pair_valid` below them. To convert a sample number to time, multiply by **N × 10 ns**; the program prints N whenever you change the rate.
+4. Run the trigger. The interrogation appears, with the receiver's `env` (envelope), `pulse` and `pair_valid` showing the reply below it. Read times from the `time_us` probe (µs since the interrogation): the reply's first pulse is at about **478 + 12.36 × NM µs**.
