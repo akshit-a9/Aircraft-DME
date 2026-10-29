@@ -2,7 +2,7 @@
   "schema": "xilinx.com:schema:json_instance:1.0",
   "ip_inst": {
     "xci_name": "dme_m1_bd_modulator_0_0",
-    "cell_name": "dme_tx/modulator_0",
+    "cell_name": "dme_ac/dme_ac_tx/modulator_0",
     "component_reference": "xilinx.com:module_ref:modulator:1.0",
     "ip_revision": "1",
     "gen_directory": "../../../../../../dme_m1.gen/sources_1/bd/dme_m1_bd/ip/dme_m1_bd_modulator_0_0",

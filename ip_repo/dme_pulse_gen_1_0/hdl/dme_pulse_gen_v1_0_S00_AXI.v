@@ -416,14 +416,17 @@ always @(posedge S_AXI_ACLK)
     else                             dec_cnt <= dec_cnt + 1'b1;
 
 pulse_pair_core #(
-    .ROM_FILE   ("raised_cosine_5000.mem")
+    .ROM_FILE   ("raised_cosine_5000.mem"),
+    .ONESHOT    (0)                     // free-running transmitter; one-shot is used by the ground station
 ) u_core (
     .clk        (S_AXI_ACLK),
     .rst_n      (S_AXI_ARESETN),
     .enable     (slv_reg0[0]),
     .period_cyc (slv_reg1),
+    .trigger    (1'b0),
     .envelope   (envelope),
-    .pair_start (pair_start)
+    .pair_start (pair_start),
+    .busy       ()
 );
 	// User logic ends
 

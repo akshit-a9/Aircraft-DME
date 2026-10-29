@@ -2,9 +2,9 @@
   "schema": "xilinx.com:schema:json_instance:1.0",
   "ip_inst": {
     "xci_name": "dme_m1_bd_dme_pulse_pair_detec_0_0",
-    "cell_name": "dme_pulse_pair_detec_0",
+    "cell_name": "dme_ac/dme_ac_rx",
     "component_reference": "xilinx.com:user:dme_pulse_pair_detector:1.0",
-    "ip_revision": "3",
+    "ip_revision": "4",
     "gen_directory": "../../../../../../dme_m1.gen/sources_1/bd/dme_m1_bd/ip/dme_m1_bd_dme_pulse_pair_detec_0_0",
     "parameters": {
       "component_parameters": {
@@ -12,7 +12,10 @@
         "C_S00_AXI_ADDR_WIDTH": [ { "value": "6", "resolve_type": "user", "format": "long", "enabled": false, "usage": "all" } ],
         "C_S00_AXI_BASEADDR": [ { "value": "0xFFFFFFFF", "resolve_type": "user", "format": "bitString", "enabled": false, "usage": "all" } ],
         "C_S00_AXI_HIGHADDR": [ { "value": "0x00000000", "resolve_type": "user", "format": "bitString", "enabled": false, "usage": "all" } ],
-        "Component_Name": [ { "value": "dme_m1_bd_dme_pulse_pair_detec_0_0", "resolve_type": "user", "usage": "all" } ]
+        "Component_Name": [ { "value": "dme_m1_bd_dme_pulse_pair_detec_0_0", "resolve_type": "user", "usage": "all" } ],
+        "HAS_TX_P1": [ { "value": "true", "resolve_type": "user", "format": "bool", "usage": "all" } ],
+        "HAS_IRQ": [ { "value": "true", "resolve_type": "user", "format": "bool", "usage": "all" } ],
+        "HAS_DEBUG": [ { "value": "true", "resolve_type": "user", "format": "bool", "usage": "all" } ]
       },
       "model_parameters": {
         "C_S00_AXI_DATA_WIDTH": [ { "value": "32", "resolve_type": "generated", "format": "long", "usage": "all" } ],
@@ -35,7 +38,7 @@
       },
       "runtime_parameters": {
         "IPCONTEXT": [ { "value": "IP_Integrator" } ],
-        "IPREVISION": [ { "value": "3" } ],
+        "IPREVISION": [ { "value": "4" } ],
         "MANAGED": [ { "value": "TRUE" } ],
         "OUTPUTDIR": [ { "value": "../../../../../../dme_m1.gen/sources_1/bd/dme_m1_bd/ip/dme_m1_bd_dme_pulse_pair_detec_0_0" } ],
         "SELECTEDSIMMODEL": [ { "value": "" } ],
@@ -47,7 +50,7 @@
     "boundary": {
       "ports": {
         "rx_in": [ { "direction": "in", "size_left": "11", "size_right": "0" } ],
-        "tx_p1": [ { "direction": "in" } ],
+        "tx_p1": [ { "direction": "in", "driver_value": "0" } ],
         "irq": [ { "direction": "out" } ],
         "env": [ { "direction": "out", "size_left": "22", "size_right": "0" } ],
         "pulse": [ { "direction": "out" } ],
