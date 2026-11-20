@@ -5,74 +5,61 @@ Project log: [Click Here](https://1drv.ms/w/c/06f09f519dbeff77/IQCykgljnG60RaGp8
 
 ## About
 
-A **DME (Distance Measuring Equipment)** tells an aircraft how far it is from a ground station. The aircraft sends pairs of radio pulses; the station replies; the round-trip time gives the distance.
+A **DME (Distance Measuring Equipment)** tells an aircraft how far it is from a ground station. The aircraft sends pairs of radio pulses; the station replies 50 µs after it hears them; the round-trip time gives the distance.
 
-This project builds both ends of a DME on a **ZedBoard**:
+This project is the aircraft end, tested against the professor's ground-station (GS) IP in the same FPGA, on a **Zybo Z7-20** or a **ZedBoard**:
 
-- **Transmitter:** the FPGA creates the pulse pairs and puts them on a 1 MHz carrier.
-- **Ground station:** decodes the pairs and replies after 50 µs plus the round trip for a range you set, with a speed and a reply efficiency. Details: [docs/ground_station.md](docs/ground_station.md).
-- **Receiver:** the FPGA recovers the reply from the carrier, checks that two pulses form a valid pair, and interrupts the processor for each one. Details: [docs/receiver.md](docs/receiver.md).
-- **Processor:** a C program where you type the range, speed, efficiency and pulse rate. It prints the measured distance every second.
+- **Transmitter:** a pulse pair (two 7 µs half-sine pulses, 12 µs apart, on a 10 MHz carrier) at a random-jittered rate.
+- **Receiver:** demodulates the GS's output, checks the pairs, and stores the time of every pair heard in a 3.8 ms window after each interrogation. One interrupt per window.
+- **Processor:** finds our reply among the squitters (search, then track), and prints the measured distance and speed next to what the GS is set to. The GS is controlled from the same UART.
 
-For now the two ends are wired together inside the FPGA. A real DAC/ADC path comes next (Milestone 4).
+Details: [docs/final_design.md](docs/final_design.md).
 
-## The pulse pair
+## Requirements covered
 
-```
-  pulse 1                        pulse 2
- ┌──────┐                       ┌──────┐
-─┘      └───────────────────────┘      └───── ... next pair
- |50 µs |<──── 350 µs gap ────> |50 µs |
-```
-
-- Each pulse: **50 µs**
-- Gap between the pulses: **350 µs** (so pulse 2 starts 400 µs after pulse 1)
-- One full pair: **450 µs**
-- Rate: **1 to 2222 pairs per second** (default 27)
+| # | Requirement | How |
+|---|---|---|
+| 1 | Static distance | Calibrate at 0 m, then distance = round trip with the GS's own scale |
+| 2 | Flying towards / away | Track mode follows the GS's 1 km steps; speed from the step times |
+| 3 | 60 % reply efficiency | Missing replies are skipped; 15 misses in a row restart the search |
+| 4–6 | Squitter up to 2500 pps (+ flying, + 60 %) | Random jitter on the interrogation rate; search by histogram, track by gate |
 
 ## Recent changes
 
-- **Ground station added** (Milestone 3): the `dme_ground_station` IP with a distance model (0–200 NM), range rate (±3000 kt) and reply efficiency, set from the UART. Tested on the ZedBoard: distance correct to ±0.01 NM. The block design is now split into `dme_ac` (aircraft) and `dme_gs` (ground station), and an ILA probe shows the time in µs since each interrogation.
-- **Receiver added** (Milestone 2): the `dme_pulse_pair_detector` IP, a driver, and interrupt handling. Tested on the ZedBoard: every pair detected, spacing exactly 400 µs.
-- The program now prints receiver results after every rate change.
-- The transmitter blocks (DDS, pulse generator, modulator) are grouped in a `dme_tx` hierarchy in the block design.
+- **Final design** (Nov 2026): new pulse spec (7 µs / 12 µs / 10 MHz), the professor's ground-station IP, a listening window with timestamps, squitter rejection. One RTL block (`rtl/dme_aircraft.v`) replaces the three earlier IPs; Tcl scripts build everything. Simulated with the GS's own RTL (all checks pass).
+- **Ground station** (Milestone 3, now retired): our own `dme_ground_station` IP, tested on the ZedBoard to ±0.01 NM. See [docs/ground_station.md](docs/ground_station.md).
+- **Receiver** (Milestone 2): the `dme_pulse_pair_detector` IP. See [docs/receiver.md](docs/receiver.md).
 
 ## Folders
 
 | Folder | Contents |
 |---|---|
-| `rtl/` | FPGA code: pulse generator, modulator, envelope demodulator, pair detector, ground-station reply logic |
-| `sim/` | Simulations |
-| `scripts/` | Python scripts that make the pulse-shape table |
-| `ip_repo/` | The pulse generator, the receiver and the ground station, packaged for Vivado |
-| `sw/` | Copy of the C program |
-| `docs/` | Design documentation |
-| `vivado/` | Vivado project |
-| `vitis/` | Vitis project (the C program for the board) |
+| `rtl/` | FPGA code. Final design: `dme_aircraft.v`, `dme_tx.v`, `dme_rx.v`, `half_sine_1024.mem` |
+| `sim/` | Simulations. Final design: `tb_dme_system.v` with `gs_ip_models.v` |
+| `scripts/` | `build.tcl` (Vivado), `vitis.tcl` (C program), `run.tcl` (program the board), table generators |
+| `sw/` | The C program |
+| `docs/` | Design documentation. The GS IP (`docs/groundStationexample/`) is not in git: copy it in by hand |
+| `build/` | Everything the scripts generate (not in git) |
+| `ip_repo/`, `vivado/`, `vitis/` | The Milestone 1–3 design (old pulse spec), kept for reference |
 
 ## How to run
 
-You need **Vivado and Vitis 2022.2** and a **ZedBoard** with two USB cables (PROG and UART).
+You need **Vivado and Vitis 2022.2**, the board files for your board, and the GS IP in `docs/groundStationexample/`.
 
-1. **Clone** to `D:\Source_Codes\01_Ongoing\01_Aircraft_DME`. The Vitis project expects this folder.
-   ```
-   git clone https://github.com/akshit-a9/Aircraft-DME.git D:\Source_Codes\01_Ongoing\01_Aircraft_DME
-   ```
-2. **Build the FPGA design:** open `vivado/dme_m1/dme_m1.xpr` in Vivado and click *Generate Bitstream*. Then use *File → Export → Export Hardware* (tick *Include bitstream*) and save it in the `sw` folder.
-3. **Build the program:** open Vitis with the `vitis` folder as the workspace, and import the three projects (*File → Import → Eclipse workspace*). Right-click `dme_m1_bd_wrapper` → *Update Hardware Specification* → pick the file you exported. Then build `dme_m1_bd_wrapper` and `dme_m1_app_system`.
-4. **Run:** set the board's boot jumpers to JTAG and switch it on. Open a serial terminal at **115200 baud**. In Vitis, *Run As* on `dme_m1_app`, with *Program FPGA* ticked.
-5. The terminal shows `DME running at 27 pps, ground station replying`, calibrates, and then prints two lines every second:
-   ```
-   GS  range   100.00 NM      0 kt | rx  27  tx  27 100% (set 100%)  busy 0  bad 0
-   AC  meas    100.00 NM  27 pairs | tx  27  rx  27  bad 0  missed 0  gate 0  spread 100.00..100.01
-   ```
-   `GS` is the ground station's set range, `AC` is the distance the aircraft measured. Type `r 100` (range), `v -600` (speed, knots), `e 50` (reply efficiency), `p 27` (rate), `c` (recalibrate) or `s` (pause the report). What each field means: [docs/ground_station.md](docs/ground_station.md#uart-commands-mainc).
+```
+cd D:\Source_Codes\01_Ongoing\01_Aircraft_DME
+vivado -mode batch -source scripts/build.tcl -tclargs zybo      # or zed; about 15 min
+xsct scripts/vitis.tcl zybo
+xsct scripts/run.tcl zybo                                       # board in JTAG mode, terminal at 115200
+```
 
-If the platform build fails with `cc1.exe: fatal error: *.c: Invalid argument`, the receiver's driver Makefile was regenerated by the IP packager: see the Makefile note in [docs/receiver.md](docs/receiver.md#driver-dme_rxc).
+The terminal calibrates, then prints two lines a second:
 
-## Viewing the pulses (ILA)
+```
+GS  set 100.000 km  now 100.000 km  static  eff 100%  err w0 d0
+AC  TRACK  100.001 km  speed ---   spread 99999..100002 m  | replies 30/30  pairs/window 1.0
+```
 
-1. With the program running, open Vivado's *Hardware Manager* and connect to the board. Don't click *Program Device*; that stops the pulses.
-2. Load the probes file `vivado/dme_m1/dme_m1.runs/impl_1/dme_m1_bd_wrapper.ltx`.
-3. Set the capture mode to **BASIC**, trigger on **`pair_start == 1`**, and capture when **`sample_en == 1 OR pair_valid == 1`**.
-4. Run the trigger. The interrogation appears, with the receiver's `env` (envelope), `pulse` and `pair_valid` showing the reply below it. Read times from the `time_us` probe (µs since the interrogation): the reply's first pulse is at about **478 + 12.36 × NM µs**.
+Type `d 100000` (distance, m), `v 200` (speed, m/s), `t`/`a` (towards/away), `f` (fly on/off), `e 60` (efficiency), `q 2500` (squitter, 0 = off), `c` (calibrate), `h` (help).
+
+The step-by-step board test is in the test guide.

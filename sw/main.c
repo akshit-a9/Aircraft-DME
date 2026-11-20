@@ -1,143 +1,384 @@
+/* main.c - aircraft DME against the professor's ground station (GS).
+ *
+ * Hardware (rtl/dme_aircraft.v) sends a pulse pair every 1/rate s plus a random jitter, listens
+ * for WINDOW cycles, stores the time of every valid pulse pair it hears, and interrupts at the
+ * end of the window. This program:
+ *   1. calibrates the fixed delay (50 us + pipelines) with the GS at 0 m,
+ *   2. SEARCH: finds the delay that repeats over the last 15 windows (squitters land at random
+ *      delays because of the jitter, our reply always at the same one),
+ *   3. TRACK: takes the reply closest to the last known delay, within +-1.2 km,
+ *      and goes back to SEARCH after 15 windows in a row without one,
+ *   4. prints what the GS is set to and what the aircraft measures, once a second.
+ *
+ * Commands (UART 115200): d <m>, v <m/s>, t (towards), a (away), f (fly on/off), e <%>,
+ * q <pps> (squitter, 0 = off), w <cycles> (pulse width), c (calibrate), r (restart search),
+ * s (pause report), x (debug: receiver input), h (help).
+ */
 #include "xparameters.h"
 #include "xil_printf.h"
 #include "xuartps_hw.h"
 #include "xtime_l.h"
 #include "sleep.h"
-#include "dme_pulse_gen.h"
-#include "dme_rx.h"
-#include "dme_gs.h"
+#include "dme.h"
 #include "intc.h"
 
-/* Exact names are in xparameters.h - search it for "DME_" */
-#define DME_BASE    XPAR_DME_AC_DME_AC_TX_DME_PULSE_GEN_0_S00_AXI_BASEADDR
-#define AC_RX_BASE  XPAR_DME_AC_DME_AC_RX_S00_AXI_BASEADDR              /* aircraft receiver   */
-#define GS_RX_BASE  XPAR_DME_GS_DME_GS_RX_S00_AXI_BASEADDR              /* ground-station decoder */
-#define GS_BASE     XPAR_DME_GS_DME_GROUND_STATION_0_S00_AXI_BASEADDR
-#define AC_IRQ_ID   XPAR_FABRIC_DME_AC_DME_AC_RX_IRQ_INTR                /* IRQ_F2P[0] = 61 */
-#define UART_BASE   STDIN_BASEADDRESS
+#define UART_BASE     STDIN_BASEADDRESS
 
-#define CAL_PAIRS    27u     /* replies averaged at range 0 for PAIR_DELAY_0 (~1 s at 27 pps) */
-#define GATE_LO_CNM  (-100)  /* replies outside -1 .. 201 NM cannot be ours: ignore them */
-#define GATE_HI_CNM  20100
+#define SEARCH_PPS    100u       /* interrogation rate while searching */
+#define TRACK_PPS     30u        /* ... and while tracking */
+#define JITTER_MASK   0x1FFFFu   /* up to 1.31 ms of random extra delay per interrogation */
+#define WINDOW_CYC    380000u    /* 3.8 ms: covers the GS's whole range (2.67 ms) */
 
-static u32  pps = 27;        /* DME tracking rate: 25-30 pps */
-static u32  pair_delay_0;    /* PAIR_DELAY at range 0: all fixed delays (400 + 50 us, thresholds) */
-static char line[32];
-static u32  line_len;
-static int  reporting = 1;   /* s toggles the once-a-second report */
+#define NWIN          15u        /* SEARCH looks at the last 15 windows */
+#define LOCK_HITS     7u         /* ... and locks when one delay appears in 7 of them */
+#define BIN_CYC       128u       /* histogram bin, 1.28 us */
+#define NBINS         (WINDOW_CYC / BIN_CYC + 2u)
+#define GATE_CYC      807        /* TRACK accepts +-1.2 km around the last delay (GS steps 1 km) */
+#define LOST_WINDOWS  15u        /* TRACK gives up after 15 windows without a reply */
+#define NREF          5u         /* TRACK centres the gate on the median of the last 5 replies */
+#define STEP_M        500        /* a move of > 500 m between levels is one GS step (1 km) */
 
-/* Measured delay -> distance in 0.01 NM, rounded. Signed: near 0 NM it can dip below zero. */
-static s32 delay_to_cnm(u32 delay)
+/* ---------------- windows from the interrupt ---------------- */
+typedef struct {
+    u32   n;                     /* pairs heard (only the first 32 are stored) */
+    u32   ts[DME_TS_MAX];        /* cycles from our P1 to each pair's P1 */
+} window_t;
+
+#define RING 32u
+static volatile window_t ring[RING];
+static volatile u32 ring_head, ring_lost;
+static u32 ring_tail;
+
+static void dme_isr(void *ref)
 {
-    s64 num = ((s64)delay - (s64)pair_delay_0) * 1000;
+    volatile window_t *w = &ring[ring_head % RING];
+    u32 i, n = dme_rd(DME_COUNT);
 
-    return (s32)((num >= 0 ? num + GS_CYC_PER_10NM / 2 : num - GS_CYC_PER_10NM / 2)
-                 / (s64)GS_CYC_PER_10NM);
+    (void)ref;
+    w->n = n;
+    if (n > DME_TS_MAX) n = DME_TS_MAX;
+    for (i = 0; i < n; i++)
+        w->ts[i] = dme_rd(DME_TS(i));
+    dme_wr(DME_STATUS, 1u);                     /* clear DONE: irq drops */
+    if (ring_head - ring_tail >= RING) ring_lost++;
+    ring_head++;
 }
 
-/* 0.01 NM -> "12.34" in buf (16 chars), so it can be printed with a field width */
-static const char *fmt_nm(char *buf, s32 cnm)
+static int pop_window(window_t *w)
 {
-    u32   a = (cnm < 0) ? (u32)(-cnm) : (u32)cnm;
-    char *p = buf + 15;
+    u32 i;
 
-    *p   = '\0';
-    *--p = (char)('0' + a % 10);
-    *--p = (char)('0' + a / 10 % 10);
-    *--p = '.';
-    a /= 100;
-    do *--p = (char)('0' + a % 10); while ((a /= 10) != 0);
-    if (cnm < 0)
-        *--p = '-';
-    return p;
+    if (ring_head - ring_tail > RING)           /* main loop fell behind: skip the old ones */
+        ring_tail = ring_head - RING;
+    if (ring_tail == ring_head)
+        return 0;
+    w->n = ring[ring_tail % RING].n;
+    for (i = 0; i < w->n && i < DME_TS_MAX; i++)
+        w->ts[i] = ring[ring_tail % RING].ts[i];
+    ring_tail++;
+    return 1;
 }
 
-static void print_nm(s32 cnm)
-{
-    char buf[16];
+static void flush_windows(void) { ring_tail = ring_head; }
 
-    xil_printf("%s", fmt_nm(buf, cnm));
+/* ---------------- settings ---------------- */
+static u32 cal_d0;               /* delay at 0 m, cycles */
+static u32 pps = SEARCH_PPS;
+static int reporting = 1;
+
+static void set_rate(u32 rate)
+{
+    pps = rate;
+    dme_wr(DME_PERIOD, DME_CLK_HZ / rate);
 }
 
-/* Wait until replies scheduled before a change have arrived, then forget them */
-static void settle(void)
+static void set_width(u32 cyc)
 {
-    usleep(1000000u / pps + 5000u);             /* one pair period + the longest round trip */
-    dme_rx_flush();
+    dme_wr(DME_WIDTH, cyc);
+    dme_wr(DME_STEP, (1024u << 16) / cyc);
 }
 
-/* Average PAIR_DELAY over CAL_PAIRS replies with the ground station at 0 NM,
-   standing still and answering every interrogation */
+/* round-trip cycles beyond the 0 m delay -> metres, with the GS's own scale.
+   +1: each way is floored, half a cycle on average. */
+static s32 cyc_to_m(s32 r)
+{
+    s64 num = ((s64)r + 1) * GS_DEN;
+    s64 den = 2 * GS_NUM;
+
+    return (s32)((num >= 0 ? num + den / 2 : num - den / 2) / den);
+}
+
+/* ---------------- tracker ---------------- */
+enum { SEARCH, TRACK };
+static int state = SEARCH;
+
+static u8  hist[NBINS];
+static u16 hist_bins[NWIN][DME_TS_MAX];
+static u8  hist_n[NWIN];
+static u32 hist_pos, hist_fill;
+
+static s32 ref[NREF];
+static u32 ref_pos, misses;
+
+/* per-second figures: the distances accepted this second (median printed) */
+#define SEC_MAX 128u
+static u32 sec_windows, sec_replies, sec_pairs;
+static s32 sec_vals[SEC_MAX];
+static s32 sec_min, sec_max;
+
+/* median of this second's distances: one squitter that slipped into the gate does not move it */
+static s32 sec_median(void)
+{
+    u32 n = sec_replies < SEC_MAX ? sec_replies : SEC_MAX, i, j;
+    s32 t;
+
+    for (i = 1; i < n; i++)
+        for (j = i; j > 0 && sec_vals[j - 1] > sec_vals[j]; j--) {
+            t = sec_vals[j]; sec_vals[j] = sec_vals[j - 1]; sec_vals[j - 1] = t;
+        }
+    return n ? sec_vals[n / 2] : 0;
+}
+
+/* speed from the GS's 1 km steps: time of each step, sign of the last one */
+static XTime step_t[4];
+static u32   n_steps;
+static int   step_dir;            /* -1 towards, +1 away */
+static s32   level_m;             /* distance level we are on */
+
+static void start_search(void)
+{
+    u32 i;
+
+    state = SEARCH;
+    for (i = 0; i < NBINS; i++) hist[i] = 0;
+    hist_pos = hist_fill = 0;
+    n_steps = 0;
+    step_dir = 0;
+    set_rate(SEARCH_PPS);
+}
+
+/* SEARCH: add this window to the histogram of the last NWIN windows, lock when a delay
+   (two neighbouring bins) appears in LOCK_HITS of them. Returns the locked delay or -1. */
+static s32 search_step(const window_t *w)
+{
+    u32 i, b, best = 0, best_b = 0, n = (w->n < DME_TS_MAX) ? w->n : DME_TS_MAX;
+
+    if (hist_fill == NWIN) {                     /* forget the oldest window */
+        for (i = 0; i < hist_n[hist_pos]; i++)
+            hist[hist_bins[hist_pos][i]]--;
+    } else
+        hist_fill++;
+    hist_n[hist_pos] = 0;
+    for (i = 0; i < n; i++) {
+        s32 r = (s32)w->ts[i] - (s32)cal_d0;
+        if (r < 0) r = 0;
+        b = (u32)r / BIN_CYC;
+        if (b >= NBINS - 1) continue;
+        hist[b]++;
+        hist_bins[hist_pos][hist_n[hist_pos]++] = (u16)b;
+    }
+    hist_pos = (hist_pos + 1) % NWIN;
+
+    for (b = 0; b + 1 < NBINS; b++)
+        if ((u32)hist[b] + hist[b + 1] > best) {
+            best = (u32)hist[b] + hist[b + 1];
+            best_b = b;
+        }
+    if (best < LOCK_HITS)
+        return -1;
+
+    /* lock on this window's own reply in the winning bins (if it has none, wait a window) */
+    for (i = 0; i < n; i++) {
+        s32 r = (s32)w->ts[i] - (s32)cal_d0;
+        if (r >= (s32)(best_b * BIN_CYC) && r < (s32)((best_b + 2) * BIN_CYC))
+            return r;
+    }
+    return -1;
+}
+
+static s32 median_ref(void)
+{
+    s32 a[NREF], t;
+    u32 i, j;
+
+    for (i = 0; i < NREF; i++) a[i] = ref[i];
+    for (i = 1; i < NREF; i++)
+        for (j = i; j > 0 && a[j - 1] > a[j]; j--) { t = a[j]; a[j] = a[j - 1]; a[j - 1] = t; }
+    return a[NREF / 2];
+}
+
+static void note_level(s32 m)
+{
+    XTime now;
+    u32 i;
+
+    if (m - level_m > STEP_M || level_m - m > STEP_M) {
+        int dir = (m > level_m) ? 1 : -1;
+
+        XTime_GetTime(&now);
+        if (dir != step_dir) n_steps = 0;        /* direction changed: start over */
+        step_dir = dir;
+        if (n_steps == 4) {
+            for (i = 0; i < 3; i++) step_t[i] = step_t[i + 1];
+            n_steps = 3;
+        }
+        step_t[n_steps++] = now;
+        level_m = m;
+    }
+}
+
+static void lock(s32 r)
+{
+    u32 i;
+
+    for (i = 0; i < NREF; i++) ref[i] = r;
+    ref_pos = 0;
+    misses = 0;
+    level_m = cyc_to_m(r);
+    n_steps = 0;
+    step_dir = 0;
+    state = TRACK;
+    set_rate(TRACK_PPS);
+}
+
+static void process(const window_t *w)
+{
+    u32 i, n = (w->n < DME_TS_MAX) ? w->n : DME_TS_MAX;
+
+    sec_windows++;
+    sec_pairs += w->n;
+
+    if (state == SEARCH) {
+        s32 r = search_step(w);
+        if (r >= 0) lock(r);
+        return;
+    }
+
+    /* TRACK: closest reply to the median of the last NREF */
+    {
+        s32 c = median_ref(), best = 0, best_d = GATE_CYC + 1, d, m;
+        for (i = 0; i < n; i++) {
+            s32 r = (s32)w->ts[i] - (s32)cal_d0;
+            d = r > c ? r - c : c - r;
+            if (d < best_d) { best_d = d; best = r; }
+        }
+        if (best_d > GATE_CYC) {
+            if (++misses >= LOST_WINDOWS) start_search();
+            return;
+        }
+        misses = 0;
+        ref[ref_pos] = best;
+        ref_pos = (ref_pos + 1) % NREF;
+        m = cyc_to_m(best);
+        if (sec_replies < SEC_MAX) sec_vals[sec_replies] = m;
+        sec_replies++;
+        if (sec_replies == 1 || m < sec_min) sec_min = m;
+        if (sec_replies == 1 || m > sec_max) sec_max = m;
+        note_level(cyc_to_m(median_ref()));
+    }
+}
+
+/* speed in m/s from the step times: 1000 m per step. 0 if no step in 3x the last gap. */
+static s32 speed_ms(void)
+{
+    XTime now;
+    u64 span, last_gap;
+
+    if (n_steps < 2)
+        return 0;
+    XTime_GetTime(&now);
+    span     = step_t[n_steps - 1] - step_t[0];
+    last_gap = step_t[n_steps - 1] - step_t[n_steps - 2];
+    if (now - step_t[n_steps - 1] > 3 * last_gap + 2 * COUNTS_PER_SECOND)
+        return 0;                                /* stopped stepping */
+    return (s32)((u64)(n_steps - 1) * 1000u * COUNTS_PER_SECOND / span) * step_dir;
+}
+
+/* ---------------- calibration ---------------- */
 static int calibrate(void)
 {
-    s32   saved_kt  = gs_speed_kt();
-    u32   saved_eff = gs_efficiency(), n = 0, d;
-    u32   saved;
-    u64   sum = 0;
+    u32 save_d = dme_rd(DME_GS_DISTANCE), save_f = dme_rd(DME_GS_FLAGS);
+    u32 save_e = dme_rd(DME_GS_EFF), n = 0;
+    u64 sum = 0;
+    window_t w;
     XTime start, now;
 
-    gs_set_speed_kt(0);
-    saved = gs_range_cnm();
-    gs_set_efficiency(100);
-    gs_set_range_cnm(0);
-    settle();
+    dme_wr(DME_GS_FLAGS, 0);
+    dme_wr(DME_GS_EFF, 100);
+    dme_wr(DME_GS_DISTANCE, 0);
+    set_rate(SEARCH_PPS);
+    usleep(100000);
+    flush_windows();
     XTime_GetTime(&start);
-    do {
-        if (dme_rx_pop(&d)) {
-            sum += d;
-            n++;
-        }
+    do {                                         /* 50 replies, at most 3 s */
+        if (pop_window(&w) && w.n == 1) { sum += w.ts[0]; n++; }
         XTime_GetTime(&now);
-    } while (n < CAL_PAIRS && now - start < 3u * COUNTS_PER_SECOND);
-
-    gs_set_range_cnm(saved);
-    gs_set_efficiency(saved_eff);
-    gs_set_speed_kt(saved_kt);
-    settle();
-    if (n == 0) {
-        xil_printf("calibration failed: no replies at 0 NM\r\n");
+    } while (n < 50 && now - start < 3u * COUNTS_PER_SECOND);
+    dme_wr(DME_GS_DISTANCE, save_d);
+    dme_wr(DME_GS_EFF, save_e);
+    dme_wr(DME_GS_FLAGS, save_f);
+    if (n < 10) {
+        xil_printf("calibration FAILED: %lu replies at 0 m (check the GS errors)\r\n", (unsigned long)n);
         return -1;
     }
-    pair_delay_0 = (u32)((sum + n / 2) / n);
-    xil_printf("calibrated: PAIR_DELAY_0 = %lu cycles (%lu pairs)\r\n",
-               (unsigned long)pair_delay_0, (unsigned long)n);
+    cal_d0 = (u32)((sum + n / 2) / n);
+    xil_printf("calibrated: delay at 0 m = %lu cycles (%lu.%02lu us), %lu replies\r\n",
+               (unsigned long)cal_d0, (unsigned long)(cal_d0 / 100), (unsigned long)(cal_d0 % 100),
+               (unsigned long)n);
+    usleep(50000);
+    flush_windows();
+    start_search();
     return 0;
 }
 
-static void print_help(void)
+/* ---------------- printing ---------------- */
+/* metres -> "123.456 km" */
+static void print_km(s32 m)
 {
-    xil_printf("commands: r <NM>  set range 0-200 (e.g. r 50, r 12.5)\r\n"
-               "          v <kt>  set speed, + away / - towards (e.g. v 600, v -450, v 0)\r\n"
-               "          e <%%>   set reply efficiency 0-100\r\n"
-               "          p <pps> set pulse-pair rate 1-2222\r\n"
-               "          c       recalibrate at 0 NM\r\n"
-               "          s       pause / resume the report\r\n"
-               "report, per second: GS rx = interrogations decoded, tx = replies (%% answered),\r\n"
-               "  busy = ignored while replying, bad = pulses with no valid partner;\r\n"
-               "  AC tx = interrogations sent, rx = replies decoded, missed = not read by the ISR,\r\n"
-               "  gate = outside -1..201 NM\r\n");
+    u32 a = (u32)(m < 0 ? -m : m);
+
+    xil_printf("%s%lu.%03lu km", m < 0 ? "-" : "", (unsigned long)(a / 1000), (unsigned long)(a % 1000));
 }
 
-/* "12.5" -> 1250. Returns -1 if there is no number. */
-static int parse_cnm(const char *s, u32 *cnm)
+static void report(void)
 {
-    u32 whole = 0, frac = 0, digits = 0, fdigits = 0;
+    u32 flags = dme_rd(DME_GS_FLAGS), v = dme_rd(DME_GS_SPEED), errs = dme_rd(DME_GS_ERRORS);
+    s32 sp;
 
-    while (*s == ' ') s++;
-    for (; *s >= '0' && *s <= '9' && digits < 6; s++, digits++)
-        whole = whole * 10 + (u32)(*s - '0');
-    if (*s == '.')
-        for (s++; *s >= '0' && *s <= '9' && fdigits < 2; s++, fdigits++)
-            frac = frac * 10 + (u32)(*s - '0');
-    if (digits == 0 && fdigits == 0)
-        return -1;
-    if (fdigits == 1)
-        frac *= 10;
-    *cnm = whole * 100 + frac;
-    return 0;
+    xil_printf("GS  set ");
+    print_km((s32)dme_rd(DME_GS_DISTANCE));
+    xil_printf("  now ");
+    print_km((s32)dme_rd(DME_GS_DIST_NOW));
+    if (flags & GS_FLY)
+        xil_printf("  fly %s %lu m/s", (flags & GS_AWAY) ? "away" : "towards", (unsigned long)v);
+    else
+        xil_printf("  static");
+    xil_printf("  eff %lu%%", (unsigned long)dme_rd(DME_GS_EFF));
+    if (flags & GS_SQUITTER)
+        xil_printf("  squitter %lu pps", (unsigned long)dme_rd(DME_GS_SQ_RATE));
+    xil_printf("  err w%lu d%lu\r\n", (unsigned long)(errs & 0xFFFF), (unsigned long)(errs >> 16));
+
+    xil_printf("AC  %s ", state == TRACK ? "TRACK " : "SEARCH");
+    if (state == TRACK && sec_replies) {
+        print_km(sec_median());
+        sp = speed_ms();
+        if (sp == 0) xil_printf("  speed --- ");
+        else         xil_printf("  speed %ld m/s %s", (long)(sp < 0 ? -sp : sp), sp < 0 ? "towards" : "away");
+        xil_printf("  spread %ld..%ld m", (long)sec_min, (long)sec_max);
+    } else if (state == TRACK)
+        xil_printf("no reply this second");
+    else
+        xil_printf("looking for our reply");
+    xil_printf("  | replies %lu/%lu  pairs/window %lu.%lu\r\n",
+               (unsigned long)sec_replies, (unsigned long)sec_windows,
+               (unsigned long)(sec_windows ? sec_pairs / sec_windows : 0),
+               (unsigned long)(sec_windows ? (sec_pairs * 10 / sec_windows) % 10 : 0));
 }
 
-/* "27" -> 27. Returns -1 if there is no number or it has a fraction. */
+/* ---------------- commands ---------------- */
+static char line[32];
+static u32  line_len;
+
 static int parse_uint(const char *s, u32 *v)
 {
     u32 n = 0, digits = 0;
@@ -152,78 +393,78 @@ static int parse_uint(const char *s, u32 *v)
     return 0;
 }
 
-/* "-450" -> -450. Returns -1 if there is no number or it has a fraction. */
-static int parse_int(const char *s, s32 *v)
+static void help(void)
 {
-    u32 n;
-    int neg = 0;
-
-    while (*s == ' ') s++;
-    if (*s == '-' || *s == '+')
-        neg = (*s++ == '-');
-    if (parse_uint(s, &n) != 0 || n > 0x7FFFFFFFu)
-        return -1;
-    *v = neg ? -(s32)n : (s32)n;
-    return 0;
+    xil_printf("commands: d <m>     GS distance, 0-%lu m (e.g. d 100000)\r\n"
+               "          v <m/s>   GS speed, 24-200 (e.g. v 200)\r\n"
+               "          t / a     fly towards / away from the GS\r\n"
+               "          f         fly on / off\r\n"
+               "          e <%%>     reply efficiency 0-100\r\n"
+               "          q <pps>   squitter rate 1-4095, q 0 = off\r\n"
+               "          w <cyc>   pulse width in cycles (700 = 7 us)\r\n"
+               "          c         calibrate at 0 m      r  restart search\r\n"
+               "          s         pause / resume report h  this help\r\n"
+               "          x         debug: receiver input o_gs_out <-> o_gs_pulse\r\n",
+               (unsigned long)GS_MAX_M);
 }
 
 static void run_command(const char *s)
 {
-    u32 v;
-    s32 kt;
+    u32 v, f = dme_rd(DME_GS_FLAGS);
 
     while (*s == ' ') s++;
     switch (*s) {
-    case 'r':
-        if (parse_cnm(s + 1, &v) != 0 || gs_set_range_cnm(v) != 0) {
-            xil_printf("range must be 0-200 NM\r\n");
-            break;
-        }
-        settle();
-        xil_printf("range set to ");
-        print_nm((s32)v);
-        xil_printf(" NM\r\n");
+    case 'd':
+        if (parse_uint(s + 1, &v) != 0 || v > GS_MAX_M) { xil_printf("distance must be 0-%lu m\r\n", (unsigned long)GS_MAX_M); break; }
+        dme_wr(DME_GS_DISTANCE, v);
+        start_search();
+        xil_printf("GS distance set to %lu m\r\n", (unsigned long)v);
         break;
-    case 'v':                                   /* replies in flight stay valid: no settle */
-        if (parse_int(s + 1, &kt) != 0 || gs_set_speed_kt(kt) != 0) {
-            xil_printf("speed must be -%d..%d kt\r\n", GS_MAX_SPEED_KT, GS_MAX_SPEED_KT);
-            break;
-        }
-        xil_printf("speed set to %d kt (%s)\r\n", (int)kt,
-                   kt > 0 ? "flying away" : kt < 0 ? "flying towards" : "standing still");
+    case 'v':
+        if (parse_uint(s + 1, &v) != 0 || v < 1 || v > 255) { xil_printf("speed must be 1-255 m/s\r\n"); break; }
+        dme_wr(DME_GS_SPEED, v);
+        xil_printf("GS speed set to %lu m/s: steps 1 km every %lu s%s\r\n", (unsigned long)v,
+                   (unsigned long)(1000u / v), v < 24 ? " (below 24 m/s the GS model overflows)" : "");
+        break;
+    case 't': dme_wr(DME_GS_FLAGS, f & ~GS_AWAY); xil_printf("direction: towards\r\n"); break;
+    case 'a': dme_wr(DME_GS_FLAGS, f | GS_AWAY);  xil_printf("direction: away\r\n"); break;
+    case 'f':
+        dme_wr(DME_GS_FLAGS, f ^ GS_FLY);
+        xil_printf("fly %s\r\n", (f & GS_FLY) ? "off" : "on");
         break;
     case 'e':
-        if (parse_uint(s + 1, &v) != 0 || gs_set_efficiency(v) != 0) {
-            xil_printf("efficiency must be 0-100 %%\r\n");
-            break;
-        }
-        xil_printf("reply efficiency set to %lu %%\r\n", (unsigned long)v);
+        if (parse_uint(s + 1, &v) != 0 || v > 100) { xil_printf("efficiency must be 0-100\r\n"); break; }
+        dme_wr(DME_GS_EFF, v);
+        xil_printf("reply efficiency %lu %%\r\n", (unsigned long)v);
         break;
-    case 'p':
-        if (parse_uint(s + 1, &v) != 0 || dme_set_rate(v) != 0) {
-            xil_printf("rate must be 1-2222 pairs/s\r\n");
-            break;
-        }
-        pps = v;
-        settle();
-        xil_printf("rate set to %lu pps, ILA: 1 sample = %lu cycles, window = %lu us\r\n",
-                   (unsigned long)pps, (unsigned long)dme_ila_decimation(),
-                   (unsigned long)(dme_ila_decimation() * DME_ILA_DEPTH / 100u));
+    case 'q':
+        if (parse_uint(s + 1, &v) != 0 || v > 4095) { xil_printf("squitter rate must be 0-4095\r\n"); break; }
+        if (v) dme_wr(DME_GS_SQ_RATE, v);
+        dme_wr(DME_GS_FLAGS, v ? (f | GS_SQUITTER) : (f & ~GS_SQUITTER));
+        xil_printf(v ? "squitter on, %lu pps\r\n" : "squitter off\r\n", (unsigned long)v);
         break;
-    case 'c':
-        calibrate();
+    case 'w':
+        if (parse_uint(s + 1, &v) != 0 || v < 500 || v > 1000) { xil_printf("width must be 500-1000 cycles\r\n"); break; }
+        set_width(v);
+        dme_wr(DME_SPACING, 1200);
+        xil_printf("pulse width %lu cycles, spacing 1200\r\n", (unsigned long)v);
+        break;
+    case 'c': calibrate(); break;
+    case 'r': start_search(); xil_printf("searching\r\n"); break;
+    case 'x':                                   /* debug: receiver input */
+        v = dme_rd(DME_CTRL) ^ DME_CTRL_SRC;
+        dme_wr(DME_CTRL, v);
+        xil_printf("receiver input: %s (recalibrate with c)\r\n",
+                   (v & DME_CTRL_SRC) ? "o_gs_pulse (square)" : "o_gs_out (demodulated)");
         break;
     case 's':
         reporting = !reporting;
-        xil_printf("report %s\r\n", reporting ? "resumed" : "paused, s to resume");
+        xil_printf("report %s\r\n", reporting ? "on" : "paused, s to resume");
         break;
-    default:
-        print_help();
-        break;
+    default: help(); break;
     }
 }
 
-/* Collect a command line without blocking: echo, handle backspace, run on Enter */
 static void poll_uart(void)
 {
     while (XUartPs_IsReceiveData(UART_BASE)) {
@@ -246,92 +487,54 @@ static void poll_uart(void)
     }
 }
 
-enum { AC_TX, GS_RX, GS_TX, AC_RX, GS_BUSY, GS_BAD, AC_BAD, AC_MISSED, N_COUNTS };
-
-/* Once a second: distance from the replies queued by the ISR, plus the counters, as
-   counts for the last second. While moving, the GS range is the model's position now and
-   the AC one averages the last second, so it trails by about half a second (0.08 NM at
-   600 kt). With print = 0 the queue and the counts still advance, so nothing piles up. */
-static void report(int print)
-{
-    static u32 prev[N_COUNTS];
-    u32 now[N_COUNTS] = {
-        [AC_TX] = dme_pair_count(),                [GS_RX] = dme_rx_pair_count(GS_RX_BASE),
-        [GS_TX] = gs_replies(),                    [AC_RX] = dme_rx_pair_count(AC_RX_BASE),
-        [GS_BUSY] = gs_busy_drops(),               [GS_BAD] = dme_rx_reject_count(GS_RX_BASE),
-        [AC_BAD] = dme_rx_reject_count(AC_RX_BASE), [AC_MISSED] = dme_rx_missed(),
-    };
-    u32 c[N_COUNTS], i, d, n = 0, outside = 0;
-    s32 cnm, min = 0x7FFFFFFF, max = -0x7FFFFFFF;
-    s64 sum = 0;
-    char b0[16], b1[16], b2[16];
-
-    for (i = 0; i < N_COUNTS; i++) {
-        c[i] = now[i] - prev[i];
-        prev[i] = now[i];
-    }
-    while (dme_rx_pop(&d)) {
-        cnm = delay_to_cnm(d);
-        if (cnm < GATE_LO_CNM || cnm > GATE_HI_CNM) {
-            outside++;
-            continue;
-        }
-        n++;
-        sum += cnm;
-        if (cnm < min) min = cnm;
-        if (cnm > max) max = cnm;
-    }
-
-    if (!print)
-        return;
-
-    /* GS  range  199.90 NM   -700 kt | rx  27  tx   3  11% (set  10%)  busy 0  bad 0
-       AC  meas   199.80 NM   3 pairs | tx  27  rx   3  bad 0  missed 0  gate 0  spread 199.75..199.85 */
-    xil_printf("GS  range  %7s NM %6d kt | rx %3lu  tx %3lu %3lu%% (set %3lu%%)  busy %lu  bad %lu\r\n",
-               fmt_nm(b0, (s32)gs_range_cnm()), (int)gs_speed_kt(),
-               (unsigned long)c[GS_RX], (unsigned long)c[GS_TX],
-               (unsigned long)(c[GS_RX] ? c[GS_TX] * 100u / c[GS_RX] : 0u),
-               (unsigned long)gs_efficiency(), (unsigned long)c[GS_BUSY], (unsigned long)c[GS_BAD]);
-    xil_printf("AC  meas   %7s NM %3lu pairs | tx %3lu  rx %3lu  bad %lu  missed %lu  gate %lu",
-               n ? fmt_nm(b0, (s32)((sum + (sum >= 0 ? n / 2 : -(s64)(n / 2))) / (s64)n)) : "---",
-               (unsigned long)n, (unsigned long)c[AC_TX], (unsigned long)c[AC_RX],
-               (unsigned long)c[AC_BAD], (unsigned long)c[AC_MISSED], (unsigned long)outside);
-    if (n > 0)
-        xil_printf("  spread %s..%s", fmt_nm(b1, min), fmt_nm(b2, max));
-    xil_printf("\r\n");
-}
-
+/* ---------------- main ---------------- */
 int main(void)
 {
     XTime now, next;
+    window_t w;
+    u32 id = dme_rd(DME_ID);
 
-    dme_init(DME_BASE);
-    dme_set_rate(pps);
+    xil_printf("\r\n=== Aircraft DME + ground station ===\r\n");
+    if (id != 0x444D4502u) {
+        xil_printf("dme_aircraft not found at 0x%08lx (read 0x%08lx). Wrong bitstream?\r\n",
+                   (unsigned long)DME_BASE, (unsigned long)id);
+        return 1;
+    }
 
-    if (intc_init() != 0)
-        xil_printf("interrupt controller setup failed\r\n");
-    dme_rx_init(AC_RX_BASE);
-    dme_rx_init(GS_RX_BASE);
-    gs_init(GS_BASE);
-    intc_connect(AC_IRQ_ID, dme_rx_isr, (void *)AC_RX_BASE);
+    /* aircraft defaults (also the reset values) */
+    dme_wr(DME_CTRL, 0);
+    set_width(700);
+    dme_wr(DME_SPACING, 1200);
+    dme_wr(DME_JITTER, JITTER_MASK);
+    dme_wr(DME_WINDOW, WINDOW_CYC);
+    set_rate(SEARCH_PPS);
+    /* ground station: 0 m, standing, 100 %, no squitter */
+    dme_wr(DME_GS_DISTANCE, 0);
+    dme_wr(DME_GS_SPEED, 200);
+    dme_wr(DME_GS_FLAGS, 0);
+    dme_wr(DME_GS_EFF, 100);
+    dme_wr(DME_GS_SQ_RATE, 2500);
+    dme_wr(DME_STATUS, 1);
 
-    dme_rx_enable(GS_RX_BASE, 1, 0);            /* ground station listening ...         */
-    gs_enable(1);
-    dme_rx_enable(AC_RX_BASE, 1, 1);            /* ... and the aircraft receiver, before */
-    dme_enable(1);                              /* the first pair is sent                */
-    xil_printf("\r\nDME running at %lu pps, ground station replying\r\n", (unsigned long)pps);
+    if (intc_init() != 0 || intc_connect(DME_IRQ_ID, dme_isr, NULL) != 0)
+        xil_printf("interrupt setup FAILED\r\n");
+    dme_wr(DME_CTRL, DME_CTRL_TX | DME_CTRL_RX | DME_CTRL_IRQ);
 
     calibrate();
-    print_help();
+    help();
 
     XTime_GetTime(&next);
     next += COUNTS_PER_SECOND;
     while (1) {
         poll_uart();
+        while (pop_window(&w))
+            process(&w);
         XTime_GetTime(&now);
         if (now >= next) {
             next += COUNTS_PER_SECOND;
-            report(reporting && line_len == 0); /* don't print over a half-typed command */
+            if (reporting && line_len == 0)
+                report();
+            sec_windows = sec_replies = sec_pairs = 0;
         }
     }
     return 0;
