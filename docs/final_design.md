@@ -40,7 +40,7 @@ ignored by git, so it must be copied in by hand on a new machine.
 |---|---|
 | `rtl/dme_aircraft.v` | Top: AXI-Lite registers, GS control lines, error counters, ILA helpers |
 | `rtl/dme_tx.v` | Interrogator: half-sine pulse pair, PRF jitter, 10 MHz carrier (10-entry table) |
-| `rtl/dme_rx.v` | Receiver: 10-sample envelope, hysteresis, pair check, listening window, 32 timestamps |
+| `rtl/dme_rx.v` | Receiver: 10-sample sum-of-squares envelope, hysteresis, pair check, listening window, 32 timestamps |
 | `rtl/half_sine_1024.mem` | Pulse shape, made by `scripts/half_sine_lut.py` |
 | `sim/tb_dme_system.v` | dme_aircraft + groundStation, self-checking |
 | `sim/gs_ip_models.v` | Simulation stand-ins for the GS's FIFO, dividers and DDS |
@@ -60,7 +60,7 @@ ignored by git, so it must be copied in by hand on a new machine.
 | 0x14 | SPACING | 1200 | P1 start → P2 start, cycles |
 | 0x18 | STEP | 95870 | Shape-table step, (1024 << 16) / WIDTH |
 | 0x1C | WINDOW | 380,000 | Listening time after each interrogation (3.8 ms) |
-| 0x20 / 0x24 | TH_HI / TH_LO | 7000 / 5700 | Envelope thresholds (peak ≈ 13,000) |
+| 0x20 / 0x24 | TH_HI / TH_LO | 6000 / 4000 | Envelope thresholds (peak ≈ 20,500) |
 | 0x28 / 0x2C | EXPECTED / TOL | 1202 / 60 | Reply P1 → P2 spacing and tolerance |
 | 0x30 | COUNT | | Pairs in the last window (only the first 32 are stored) |
 | 0x34 / 0x38 | TX_COUNT / RX_PAIRS | | Interrogations sent / valid pairs received |
@@ -77,6 +77,12 @@ ignored by git, so it must be copied in by hand on a new machine.
 
 ## How the distance is found
 
+0. **Envelope.** `dme_rx` adds up x² over the last 10 samples (one 10 MHz carrier period). With 10
+   samples per period, Σcos² = 5 whatever the carrier phase, so the threshold point does not move with
+   the phase. This matters because the GS's DDS step is `0x1999999A`, slightly more than the exact
+   429496729.6 for 10 MHz. Its carrier runs 0.009 Hz fast, so the phase turns slowly against our clock.
+   The first version added up |x|, which changes by ±5 % with the phase. On the Zybo the distance at
+   0 m then wandered between 1 and 10 m with a 10.7 s period (107 s per carrier turn ÷ 10).
 1. **Timing in hardware.** Each interrogation opens a 3.8 ms window. Every valid pair heard in it
    stores the time of its P1, in cycles since our P1. At the end of the window the processor gets one
    interrupt and copies the list.
@@ -92,8 +98,18 @@ ignored by git, so it must be copied in by hand on a new machine.
      bins hold replies from 7 windows (expected ~9 at 60 % efficiency, ~0.1 from squitters).
    - TRACK (30 pps): take the pair closest to the median of the last 5 replies, within ±1.2 km
      (the GS jumps 1 km at a time). 15 windows in a row without one: back to SEARCH.
+   - The printed distance is that median of the last 5 replies (about 0.2 s). A squitter that slips
+     into the gate does not move it, and it follows a 1 km step within about 0.2 s. A per-second
+     median, used at first, lagged a whole kilometre in about half of the seconds with a step.
 5. **Speed.** The GS moves in 1 km steps every ⌊1000 / v⌋ s. The program times the steps:
-   speed = 1000 m × steps / time. 150 m/s therefore reads 166 m/s, which is what the GS really does.
+   speed = 1000 m × steps / time, over up to the last 4 steps. 150 m/s therefore reads 166 m/s,
+   which is what the GS really does.
+   - The GS's step timer keeps running through a speed or direction change, so the first step after
+     `v` still comes after the old period. When a step period differs from the previous one by more
+     than 12%, the older steps are dropped, and the new speed shows at the first new-length period.
+     A direction change keeps the history: the period across it is still a full one.
+   - Fly off freezes the GS's timer. No step for 1.5 × the last period + 1 s shows `speed ---`. A step
+     after a longer gap than that starts the history again, so the pause is never taken for a slow speed.
 
 ## Simulation
 
@@ -102,11 +118,15 @@ calibration, static distance at 1.234 / 10 / 50 km within ±6 m, squitter at 250
 the `o_gs_pulse` path, and zero GS width/spacing errors. Last result: all pass in both modes.
 Errors were within ±2 m with square pulses and ±4 m with modulated input.
 
+The simulated DDS is exactly 10 MHz, so that test cannot see the carrier-phase drift. `sim/tb_rx_phase.v`
+feeds `dme_rx` one GS-style pulse at 20 carrier phases between 0° and 36°. The point where the receiver
+sees the pulse start moved by 7 cycles (≈ 10 m) with the old |x| envelope and does not move with x².
+
 ## Timing
 
 Without exceptions the design misses 100 MHz by 0.72 ns. Both failing paths have two cycles by design,
 and `constraints/gs_timing.xdc` says so. Zybo build: worst setup slack −0.716 ns without the
-exceptions, **+1.321 ns** with them; hold +0.055 ns. Utilisation: 10 % LUTs, 34 % block RAM, 6 DSPs.
+exceptions, **+0.943 ns** with them; hold +0.025 ns. Utilisation: 10 % LUTs, 34 % block RAM, 6 DSPs.
 
 1. Inside the GS, `delayModel.v` computes `i_dist_m*334*33/32768` in one cycle, but only loads it into
    `delayCounter` at least 3 clocks after the distance changes.
@@ -122,3 +142,7 @@ one cycle). It is now two pipeline stages, so no exception covers it.
 - Speeds below 24 m/s overflow inside the GS's distance model.
 - Each 1 km step resets the GS's delay FIFO, so the reply in flight is lost (one miss per step).
 - 32 timestamps per window. At 2500 pps there are about 10.
+- The GS loads `i_distance` only when the value changes. The `d` command writes the distance ± 1 m
+  first, so setting the same value again (after flying away from it) still works.
+- With squitter on, distances read about 3 m higher (2 cycles). The GS's output mux stays on the last
+  source, usually the squitter, and takes 1–2 clocks to switch to the reply.

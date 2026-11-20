@@ -120,24 +120,9 @@ static u32 hist_pos, hist_fill;
 static s32 ref[NREF];
 static u32 ref_pos, misses;
 
-/* per-second figures: the distances accepted this second (median printed) */
-#define SEC_MAX 128u
+/* per-second figures: replies, windows, pairs, and the lowest / highest distance accepted */
 static u32 sec_windows, sec_replies, sec_pairs;
-static s32 sec_vals[SEC_MAX];
 static s32 sec_min, sec_max;
-
-/* median of this second's distances: one squitter that slipped into the gate does not move it */
-static s32 sec_median(void)
-{
-    u32 n = sec_replies < SEC_MAX ? sec_replies : SEC_MAX, i, j;
-    s32 t;
-
-    for (i = 1; i < n; i++)
-        for (j = i; j > 0 && sec_vals[j - 1] > sec_vals[j]; j--) {
-            t = sec_vals[j]; sec_vals[j] = sec_vals[j - 1]; sec_vals[j - 1] = t;
-        }
-    return n ? sec_vals[n / 2] : 0;
-}
 
 /* speed from the GS's 1 km steps: time of each step, sign of the last one */
 static XTime step_t[4];
@@ -207,6 +192,17 @@ static s32 median_ref(void)
     return a[NREF / 2];
 }
 
+/* No step for longer than this after the last one: the GS has stopped (fly off).
+   Needs n_steps >= 2. */
+static u64 stop_gap(void)
+{
+    u64 g = step_t[n_steps - 1] - step_t[n_steps - 2];
+    return g + g / 2 + COUNTS_PER_SECOND;
+}
+
+/* The GS's step timer runs on through speed and direction changes, so the time between two
+   steps is always one full step period, also across a direction change. Only a pause
+   (fly off) stops the timer. */
 static void note_level(s32 m)
 {
     XTime now;
@@ -216,7 +212,16 @@ static void note_level(s32 m)
         int dir = (m > level_m) ? 1 : -1;
 
         XTime_GetTime(&now);
-        if (dir != step_dir) n_steps = 0;        /* direction changed: start over */
+        if (n_steps >= 2) {
+            u64 old_gap = step_t[n_steps - 1] - step_t[n_steps - 2];
+            u64 new_gap = now - step_t[n_steps - 1];
+            if (new_gap > stop_gap())
+                n_steps = 0;                     /* GS had stopped: start over */
+            else if (new_gap * 100 > old_gap * 112 || new_gap * 112 < old_gap * 100) {
+                step_t[0] = step_t[n_steps - 1]; /* speed changed: keep only the last step */
+                n_steps = 1;
+            }
+        }
         step_dir = dir;
         if (n_steps == 4) {
             for (i = 0; i < 3; i++) step_t[i] = step_t[i + 1];
@@ -270,7 +275,6 @@ static void process(const window_t *w)
         ref[ref_pos] = best;
         ref_pos = (ref_pos + 1) % NREF;
         m = cyc_to_m(best);
-        if (sec_replies < SEC_MAX) sec_vals[sec_replies] = m;
         sec_replies++;
         if (sec_replies == 1 || m < sec_min) sec_min = m;
         if (sec_replies == 1 || m > sec_max) sec_max = m;
@@ -278,18 +282,17 @@ static void process(const window_t *w)
     }
 }
 
-/* speed in m/s from the step times: 1000 m per step. 0 if no step in 3x the last gap. */
+/* speed in m/s from the step times: 1000 m per step. 0 if the GS has stopped stepping. */
 static s32 speed_ms(void)
 {
     XTime now;
-    u64 span, last_gap;
+    u64 span;
 
     if (n_steps < 2)
         return 0;
     XTime_GetTime(&now);
-    span     = step_t[n_steps - 1] - step_t[0];
-    last_gap = step_t[n_steps - 1] - step_t[n_steps - 2];
-    if (now - step_t[n_steps - 1] > 3 * last_gap + 2 * COUNTS_PER_SECOND)
+    span = step_t[n_steps - 1] - step_t[0];
+    if (now - step_t[n_steps - 1] > stop_gap())
         return 0;                                /* stopped stepping */
     return (s32)((u64)(n_steps - 1) * 1000u * COUNTS_PER_SECOND / span) * step_dir;
 }
@@ -360,7 +363,9 @@ static void report(void)
 
     xil_printf("AC  %s ", state == TRACK ? "TRACK " : "SEARCH");
     if (state == TRACK && sec_replies) {
-        print_km(sec_median());
+        /* distance now = median of the last 5 replies (~0.2 s): follows a GS step at once,
+           and one squitter that slipped into the gate does not move it */
+        print_km(cyc_to_m(median_ref()));
         sp = speed_ms();
         if (sp == 0) xil_printf("  speed --- ");
         else         xil_printf("  speed %ld m/s %s", (long)(sp < 0 ? -sp : sp), sp < 0 ? "towards" : "away");
@@ -416,6 +421,9 @@ static void run_command(const char *s)
     switch (*s) {
     case 'd':
         if (parse_uint(s + 1, &v) != 0 || v > GS_MAX_M) { xil_printf("distance must be 0-%lu m\r\n", (unsigned long)GS_MAX_M); break; }
+        /* The GS loads i_distance only when the value changes. Nudge it by 1 m first, so that
+           setting the same value again (e.g. after flying away from it) still loads it. */
+        dme_wr(DME_GS_DISTANCE, v ^ 1u);
         dme_wr(DME_GS_DISTANCE, v);
         start_search();
         xil_printf("GS distance set to %lu m\r\n", (unsigned long)v);

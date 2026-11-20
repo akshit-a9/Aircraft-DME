@@ -1,6 +1,6 @@
 # gs_timing.xdc - two timing exceptions around the professor's groundStation IP (its RTL is unchanged).
 # Without them the design misses 100 MHz by 0.7 ns on paths that, by design, have 2 cycles.
-# Zybo build: worst setup slack -0.716 ns without these, +1.321 ns with them; hold +0.055 ns.
+# Zybo build: worst setup slack -0.716 ns without these, +0.943 ns with them; hold +0.025 ns.
 
 # 1. delayModel.v loads delayCounter from a one-cycle multiply of the distance:
 #        if (sendReply & ~sendReply_d) delayCounter <= (i_dist_m*334*33)/32768 ...;

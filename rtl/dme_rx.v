@@ -1,7 +1,7 @@
 `timescale 1ns / 1ps
 // dme_rx.v - aircraft receiver with a listening window.
 //
-// 1. Envelope : |rx_data| summed over the last 10 samples (one 10 MHz carrier period).
+// 1. Envelope : rx_data^2 summed over the last 10 samples (one 10 MHz carrier period).
 //               Or, with src_pulse = 1, the ground station's square o_gs_pulse is used directly.
 // 2. Pulse    : env > th_hi starts a pulse, env < th_lo ends it (hysteresis).
 // 3. Pair     : a pulse that starts expected +- tol cycles after the previous one completes a
@@ -37,23 +37,28 @@ module dme_rx (
     output reg  [31:0]        pair_total     // valid pairs since reset
 );
     // ---- 1. envelope ----
-    //    A plain sum of the last 10 samples (not a running sum), so one bad sample can
-    //    never stick in the envelope.
-    reg signed [12:0] x;
-    reg        [11:0] mag;
-    reg        [11:0] sr [0:9];
-    reg        [15:0] half_a, half_b;
+    //    Sum of x^2 over the last 10 samples. For 10 samples per carrier period,
+    //    sum cos^2 = 5 whatever the phase, so the envelope does not depend on the carrier phase.
+    //    (A sum of |x| changes by +-5 % with the phase. The GS's DDS is 0.009 Hz off 10 MHz, so
+    //    its phase turns slowly and the distance wandered 1..10 m with a 10.7 s period.)
+    //    Peak at amplitude 2047: 5 * 2047^2 / 1024 = 20,460.
+    //    A plain sum (not a running sum), so one bad sample can never stick in the envelope.
+    reg  signed [12:0] x;
+    wire signed [25:0] x2 = x * x;             // 0 .. 2^22
+    reg         [12:0] sq;                     // x^2 / 1024, 0 .. 4096
+    reg         [12:0] sr [0:9];
+    reg         [15:0] half_a, half_b;
     integer i;
     always @(posedge clk) begin
-        x   <= rx_data;
-        mag <= x[12] ? -x : x;                 // 13-bit, so |-2048| = 2048 fits
+        x  <= rx_data;
+        sq <= x2[22:10];
         if (!rst_n || !enable) begin
-            for (i = 0; i < 10; i = i + 1) sr[i] <= 12'd0;
+            for (i = 0; i < 10; i = i + 1) sr[i] <= 13'd0;
             half_a <= 16'd0;
             half_b <= 16'd0;
             env    <= 16'd0;
         end else begin
-            sr[0] <= mag;
+            sr[0] <= sq;
             for (i = 1; i < 10; i = i + 1) sr[i] <= sr[i-1];
             half_a <= sr[0] + sr[1] + sr[2] + sr[3] + sr[4];
             half_b <= sr[5] + sr[6] + sr[7] + sr[8] + sr[9];

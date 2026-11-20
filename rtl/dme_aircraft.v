@@ -11,8 +11,8 @@
 //   0x14 SPACING     RW 1200     P1 start -> P2 start, cycles (12 us)
 //   0x18 STEP        RW 95870    shape-table step, (1024 << 16) / WIDTH
 //   0x1C WINDOW      RW 380000   listening window after each interrogation, cycles (3.8 ms)
-//   0x20 TH_HI       RW 7000     envelope threshold, pulse starts
-//   0x24 TH_LO       RW 5700     envelope threshold, pulse ends
+//   0x20 TH_HI       RW 6000     envelope threshold, pulse starts
+//   0x24 TH_LO       RW 4000     envelope threshold, pulse ends
 //   0x28 EXPECTED    RW 1202     reply P1 -> P2 spacing, cycles
 //   0x2C TOL         RW 60       allowed spacing error, cycles
 //   0x30 COUNT       RO          valid pairs in the last window (only the first 32 are stored)
@@ -182,7 +182,7 @@ module dme_aircraft (
             s_axi_awready <= 1'b0;  s_axi_wready <= 1'b0;  s_axi_bvalid <= 1'b0;
             ctrl <= 32'h3;  period <= 32'd1000000;  jitter <= 32'h1FFFF;
             width <= 16'd700;  spacing <= 16'd1200;  step <= 32'd95870;  window <= 32'd380000;
-            th_hi <= 16'd7000;  th_lo <= 16'd5700;  expected <= 16'd1202;  tol <= 16'd60;
+            th_hi <= 16'd6000;  th_lo <= 16'd4000;  expected <= 16'd1202;  tol <= 16'd60;
             ila_decim <= 32'd4;
             gs_dist_r <= 20'd0;  gs_speed_r <= 8'd200;  gs_flags <= 3'd0;  gs_eff_r <= 7'd100;
             gs_rate_r <= 20'd2500;

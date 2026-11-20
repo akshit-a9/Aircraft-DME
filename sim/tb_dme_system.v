@@ -201,7 +201,7 @@ module tb_dme_system;
         check(errs == 0, "ground station accepted every interrogation");
 
         axi_read(8'h34, v);
-        $display("      interrogations sent: %0d, envelope peak %0d (TH_HI 7000, TH_LO 5700)", v, env_max);
+        $display("      interrogations sent: %0d, envelope peak %0d (TH_HI 6000, TH_LO 4000)", v, env_max);
         if (fails == 0) $display("ALL PASS");
         else            $display("%0d FAILED", fails);
         $finish;
