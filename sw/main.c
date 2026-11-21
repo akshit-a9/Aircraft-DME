@@ -407,6 +407,7 @@ static void help(void)
                "          e <%%>     reply efficiency 0-100\r\n"
                "          q <pps>   squitter rate 1-4095, q 0 = off\r\n"
                "          w <cyc>   pulse width in cycles (700 = 7 us)\r\n"
+               "          i <n>     ILA: capture every n-th cycle (1 = pulse shape, 4 = 655 us, 20 = 3.3 ms)\r\n"
                "          c         calibrate at 0 m      r  restart search\r\n"
                "          s         pause / resume report h  this help\r\n"
                "          x         debug: receiver input o_gs_out <-> o_gs_pulse\r\n",
@@ -456,6 +457,12 @@ static void run_command(const char *s)
         set_width(v);
         dme_wr(DME_SPACING, 1200);
         xil_printf("pulse width %lu cycles, spacing 1200\r\n", (unsigned long)v);
+        break;
+    case 'i':                                   /* ILA capture strobe period (dbg_ila_cap) */
+        if (parse_uint(s + 1, &v) != 0 || v < 1 || v > 1000) { xil_printf("ILA step must be 1-1000 cycles\r\n"); break; }
+        dme_wr(DME_ILA_DECIM, v);
+        xil_printf("ILA: one sample every %lu cycles, 16384 samples = %lu us\r\n",
+                   (unsigned long)v, (unsigned long)(16384u * v / 100u));
         break;
     case 'c': calibrate(); break;
     case 'r': start_search(); xil_printf("searching\r\n"); break;

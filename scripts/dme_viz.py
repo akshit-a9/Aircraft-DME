@@ -92,8 +92,12 @@ class Report:
                 s["pairs_per_window"] = float(k.group(1))
             return s
         if line.strip():
-            self.messages = (self.messages + [line.strip()])[-3:]
+            self.messages = (self.messages + [(self.t, line.strip())])[-3:]
         return None
+
+    def recent_messages(self, secs=5):
+        """Command answers from the last few seconds only (an old 'searching' is not the state)."""
+        return [text for t, text in self.messages if self.t - t <= secs]
 
 
 def gs_effective_speed(s):
@@ -276,7 +280,7 @@ def main():
             f"GS  set {s['gs_set_km']:.3f} km   now {s['gs_now_km']:.3f} km   {fly}   eff {s['gs_eff']}%   {sq}"
             f"   GS errors w{s['gs_err_w']} d{s['gs_err_d']}\n"
             f"AC  {ac}   (error {err_now})   replies {s['replies']}/{s['windows']}   pairs/window {s['pairs_per_window']}\n"
-            + ("    " + "  |  ".join(rep.messages) if rep.messages else ""))
+            + ("    board said: " + "  |  ".join(rep.recent_messages()) if rep.recent_messages() else ""))
         status.set_color("C3" if s["gs_err_w"] or s["gs_err_d"] else ("black" if s["ac_state"] == "TRACK" else "C1"))
         return []
 
@@ -289,6 +293,8 @@ def main():
     _anim = FuncAnimation(fig, update, interval=250, cache_frame_data=False)
     try:
         plt.show()
+    except KeyboardInterrupt:                        # Ctrl+C in the console: just close
+        pass
     finally:
         stop.set()
         if ser is not None:
