@@ -38,7 +38,7 @@ Details: [docs/final_design.md](docs/final_design.md).
 | `sim/` | Simulations. Final design: `tb_dme_system.v` with `gs_ip_models.v` |
 | `scripts/` | `build.tcl` (Vivado), `vitis.tcl` (C program), `run.tcl` (program the board), table generators |
 | `sw/` | The C program |
-| `docs/` | Design documentation. The GS IP (`docs/groundStationexample/`) is not in git: copy it in by hand |
+| `docs/` | Design documentation, screenshots, and the professor's GS IP (`docs/groundStationexample/`), which the build uses |
 | `build/` | Everything the scripts generate (not in git) |
 | `ip_repo/`, `vivado/`, `vitis/` | The Milestone 1–3 design (old pulse spec), kept for reference |
 

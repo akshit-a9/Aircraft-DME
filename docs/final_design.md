@@ -31,8 +31,8 @@ xsct scripts/vitis.tcl zybo
 xsct scripts/run.tcl zybo                                      (programs the board and starts the program)
 ```
 
-Outputs go to `build/<board>/` (ignored by git). The GS IP folder `docs/groundStationexample` is also
-ignored by git, so it must be copied in by hand on a new machine.
+Outputs go to `build/<board>/` (ignored by git). The professor's GS IP is in `docs/groundStationexample`
+and is part of the repository, so a fresh clone builds as it is.
 
 ## Files
 
