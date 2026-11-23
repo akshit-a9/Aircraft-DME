@@ -1,18 +1,21 @@
 /* main.c - aircraft DME against the professor's ground station (GS).
  *
+ * The GS is set from a VIO (Vivado Hardware Manager). The aircraft knows nothing about it: it
+ * only sends its interrogations and listens to the received signal.
+ *
  * Hardware (rtl/dme_aircraft.v) sends a pulse pair every 1/rate s plus a random jitter, listens
  * for WINDOW cycles, stores the time of every valid pulse pair it hears, and interrupts at the
  * end of the window. This program:
- *   1. calibrates the fixed delay (50 us + pipelines) with the GS at 0 m,
+ *   1. subtracts the fixed delay D0 (50 us + detection), built in as 5153 cycles (measured on
+ *      both boards); 'c' re-measures it with the GS set to 0 m on the VIO,
  *   2. SEARCH: finds the delay that repeats over the last 15 windows (squitters land at random
  *      delays because of the jitter, our reply always at the same one),
  *   3. TRACK: takes the reply closest to the last known delay, within +-1.2 km,
  *      and goes back to SEARCH after 15 windows in a row without one,
- *   4. prints what the GS is set to and what the aircraft measures, once a second.
+ *   4. prints the measured distance and speed once a second.
  *
- * Commands (UART 115200): d <m>, v <m/s>, t (towards), a (away), f (fly on/off), e <%>,
- * q <pps> (squitter, 0 = off), w <cycles> (pulse width), c (calibrate), r (restart search),
- * s (pause report), x (debug: receiver input), h (help).
+ * Commands (UART 115200): c (zero: GS at 0 m on the VIO), r (restart search),
+ * w <cycles> (pulse width), i <n> (ILA sample step), s (pause report), h (help).
  */
 #include "xparameters.h"
 #include "xil_printf.h"
@@ -79,10 +82,9 @@ static int pop_window(window_t *w)
     return 1;
 }
 
-static void flush_windows(void) { ring_tail = ring_head; }
-
 /* ---------------- settings ---------------- */
-static u32 cal_d0;               /* delay at 0 m, cycles */
+#define D0_DEFAULT    5153u      /* delay at 0 m: 50 us + 1.53 us detection, measured on both boards */
+static u32 cal_d0 = D0_DEFAULT;  /* delay at 0 m, cycles */
 static u32 pps = SEARCH_PPS;
 static int reporting = 1;
 
@@ -297,41 +299,24 @@ static s32 speed_ms(void)
     return (s32)((u64)(n_steps - 1) * 1000u * COUNTS_PER_SECOND / span) * step_dir;
 }
 
-/* ---------------- calibration ---------------- */
-static int calibrate(void)
+/* ---------------- zero ---------------- */
+/* 'c': the operator has set the GS to 0 m on the VIO and the aircraft is tracking it.
+   Whatever round trip it measures now is fixed delay, so it is added to D0. The aircraft is
+   told "this is 0 m"; it does not read anything from the ground station. */
+static void zero_here(void)
 {
-    u32 save_d = dme_rd(DME_GS_DISTANCE), save_f = dme_rd(DME_GS_FLAGS);
-    u32 save_e = dme_rd(DME_GS_EFF), n = 0;
-    u64 sum = 0;
-    window_t w;
-    XTime start, now;
+    s32 r;
 
-    dme_wr(DME_GS_FLAGS, 0);
-    dme_wr(DME_GS_EFF, 100);
-    dme_wr(DME_GS_DISTANCE, 0);
-    set_rate(SEARCH_PPS);
-    usleep(100000);
-    flush_windows();
-    XTime_GetTime(&start);
-    do {                                         /* 50 replies, at most 3 s */
-        if (pop_window(&w) && w.n == 1) { sum += w.ts[0]; n++; }
-        XTime_GetTime(&now);
-    } while (n < 50 && now - start < 3u * COUNTS_PER_SECOND);
-    dme_wr(DME_GS_DISTANCE, save_d);
-    dme_wr(DME_GS_EFF, save_e);
-    dme_wr(DME_GS_FLAGS, save_f);
-    if (n < 10) {
-        xil_printf("calibration FAILED: %lu replies at 0 m (check the GS errors)\r\n", (unsigned long)n);
-        return -1;
+    if (state != TRACK) {
+        xil_printf("not locked: wait for TRACK, then type c again\r\n");
+        return;
     }
-    cal_d0 = (u32)((sum + n / 2) / n);
-    xil_printf("calibrated: delay at 0 m = %lu cycles (%lu.%02lu us), %lu replies\r\n",
+    r = median_ref();
+    cal_d0 = (u32)((s32)cal_d0 + r);
+    xil_printf("zeroed: D0 = %lu cycles (%lu.%02lu us), moved by %ld cycles\r\n",
                (unsigned long)cal_d0, (unsigned long)(cal_d0 / 100), (unsigned long)(cal_d0 % 100),
-               (unsigned long)n);
-    usleep(50000);
-    flush_windows();
+               (long)r);
     start_search();
-    return 0;
 }
 
 /* ---------------- printing ---------------- */
@@ -345,21 +330,7 @@ static void print_km(s32 m)
 
 static void report(void)
 {
-    u32 flags = dme_rd(DME_GS_FLAGS), v = dme_rd(DME_GS_SPEED), errs = dme_rd(DME_GS_ERRORS);
     s32 sp;
-
-    xil_printf("GS  set ");
-    print_km((s32)dme_rd(DME_GS_DISTANCE));
-    xil_printf("  now ");
-    print_km((s32)dme_rd(DME_GS_DIST_NOW));
-    if (flags & GS_FLY)
-        xil_printf("  fly %s %lu m/s", (flags & GS_AWAY) ? "away" : "towards", (unsigned long)v);
-    else
-        xil_printf("  static");
-    xil_printf("  eff %lu%%", (unsigned long)dme_rd(DME_GS_EFF));
-    if (flags & GS_SQUITTER)
-        xil_printf("  squitter %lu pps", (unsigned long)dme_rd(DME_GS_SQ_RATE));
-    xil_printf("  err w%lu d%lu\r\n", (unsigned long)(errs & 0xFFFF), (unsigned long)(errs >> 16));
 
     xil_printf("AC  %s ", state == TRACK ? "TRACK " : "SEARCH");
     if (state == TRACK && sec_replies) {
@@ -400,58 +371,21 @@ static int parse_uint(const char *s, u32 *v)
 
 static void help(void)
 {
-    xil_printf("commands: d <m>     GS distance, 0-%lu m (e.g. d 100000)\r\n"
-               "          v <m/s>   GS speed, 24-200 (e.g. v 200)\r\n"
-               "          t / a     fly towards / away from the GS\r\n"
-               "          f         fly on / off\r\n"
-               "          e <%%>     reply efficiency 0-100\r\n"
-               "          q <pps>   squitter rate 1-4095, q 0 = off\r\n"
-               "          w <cyc>   pulse width in cycles (700 = 7 us)\r\n"
+    xil_printf("The ground station is set on the VIO in Vivado (distance, speed, fly, efficiency, squitter).\r\n"
+               "commands: c         zero: set the GS to 0 m on the VIO, wait for TRACK, then type c\r\n"
+               "          r         restart the search\r\n"
+               "          w <cyc>   pulse width in cycles (700 = 7 us; the GS accepts 650-750)\r\n"
                "          i <n>     ILA: capture every n-th cycle (1 = pulse shape, 4 = 655 us, 20 = 3.3 ms)\r\n"
-               "          c         calibrate at 0 m      r  restart search\r\n"
-               "          s         pause / resume report h  this help\r\n"
-               "          x         debug: receiver input o_gs_out <-> o_gs_pulse\r\n",
-               (unsigned long)GS_MAX_M);
+               "          s         pause / resume the report\r\n"
+               "          h         this help\r\n");
 }
 
 static void run_command(const char *s)
 {
-    u32 v, f = dme_rd(DME_GS_FLAGS);
+    u32 v;
 
     while (*s == ' ') s++;
     switch (*s) {
-    case 'd':
-        if (parse_uint(s + 1, &v) != 0 || v > GS_MAX_M) { xil_printf("distance must be 0-%lu m\r\n", (unsigned long)GS_MAX_M); break; }
-        /* The GS loads i_distance only when the value changes. Nudge it by 1 m first, so that
-           setting the same value again (e.g. after flying away from it) still loads it. */
-        dme_wr(DME_GS_DISTANCE, v ^ 1u);
-        dme_wr(DME_GS_DISTANCE, v);
-        start_search();
-        xil_printf("GS distance set to %lu m\r\n", (unsigned long)v);
-        break;
-    case 'v':
-        if (parse_uint(s + 1, &v) != 0 || v < 1 || v > 255) { xil_printf("speed must be 1-255 m/s\r\n"); break; }
-        dme_wr(DME_GS_SPEED, v);
-        xil_printf("GS speed set to %lu m/s: steps 1 km every %lu s%s\r\n", (unsigned long)v,
-                   (unsigned long)(1000u / v), v < 24 ? " (below 24 m/s the GS model overflows)" : "");
-        break;
-    case 't': dme_wr(DME_GS_FLAGS, f & ~GS_AWAY); xil_printf("direction: towards\r\n"); break;
-    case 'a': dme_wr(DME_GS_FLAGS, f | GS_AWAY);  xil_printf("direction: away\r\n"); break;
-    case 'f':
-        dme_wr(DME_GS_FLAGS, f ^ GS_FLY);
-        xil_printf("fly %s\r\n", (f & GS_FLY) ? "off" : "on");
-        break;
-    case 'e':
-        if (parse_uint(s + 1, &v) != 0 || v > 100) { xil_printf("efficiency must be 0-100\r\n"); break; }
-        dme_wr(DME_GS_EFF, v);
-        xil_printf("reply efficiency %lu %%\r\n", (unsigned long)v);
-        break;
-    case 'q':
-        if (parse_uint(s + 1, &v) != 0 || v > 4095) { xil_printf("squitter rate must be 0-4095\r\n"); break; }
-        if (v) dme_wr(DME_GS_SQ_RATE, v);
-        dme_wr(DME_GS_FLAGS, v ? (f | GS_SQUITTER) : (f & ~GS_SQUITTER));
-        xil_printf(v ? "squitter on, %lu pps\r\n" : "squitter off\r\n", (unsigned long)v);
-        break;
     case 'w':
         if (parse_uint(s + 1, &v) != 0 || v < 500 || v > 1000) { xil_printf("width must be 500-1000 cycles\r\n"); break; }
         set_width(v);
@@ -464,14 +398,8 @@ static void run_command(const char *s)
         xil_printf("ILA: one sample every %lu cycles, 16384 samples = %lu us\r\n",
                    (unsigned long)v, (unsigned long)(16384u * v / 100u));
         break;
-    case 'c': calibrate(); break;
+    case 'c': zero_here(); break;
     case 'r': start_search(); xil_printf("searching\r\n"); break;
-    case 'x':                                   /* debug: receiver input */
-        v = dme_rd(DME_CTRL) ^ DME_CTRL_SRC;
-        dme_wr(DME_CTRL, v);
-        xil_printf("receiver input: %s (recalibrate with c)\r\n",
-                   (v & DME_CTRL_SRC) ? "o_gs_pulse (square)" : "o_gs_out (demodulated)");
-        break;
     case 's':
         reporting = !reporting;
         xil_printf("report %s\r\n", reporting ? "on" : "paused, s to resume");
@@ -509,34 +437,30 @@ int main(void)
     window_t w;
     u32 id = dme_rd(DME_ID);
 
-    xil_printf("\r\n=== Aircraft DME + ground station ===\r\n");
-    if (id != 0x444D4502u) {
+    xil_printf("\r\n=== Aircraft DME (ground station on the VIO) ===\r\n");
+    if (id != DME_ID_VALUE) {
         xil_printf("dme_aircraft not found at 0x%08lx (read 0x%08lx). Wrong bitstream?\r\n",
                    (unsigned long)DME_BASE, (unsigned long)id);
         return 1;
     }
 
-    /* aircraft defaults (also the reset values) */
+    /* aircraft settings (also the reset values) */
     dme_wr(DME_CTRL, 0);
     set_width(700);
     dme_wr(DME_SPACING, 1200);
     dme_wr(DME_JITTER, JITTER_MASK);
     dme_wr(DME_WINDOW, WINDOW_CYC);
     set_rate(SEARCH_PPS);
-    /* ground station: 0 m, standing, 100 %, no squitter */
-    dme_wr(DME_GS_DISTANCE, 0);
-    dme_wr(DME_GS_SPEED, 200);
-    dme_wr(DME_GS_FLAGS, 0);
-    dme_wr(DME_GS_EFF, 100);
-    dme_wr(DME_GS_SQ_RATE, 2500);
     dme_wr(DME_STATUS, 1);
 
     if (intc_init() != 0 || intc_connect(DME_IRQ_ID, dme_isr, NULL) != 0)
         xil_printf("interrupt setup FAILED\r\n");
     dme_wr(DME_CTRL, DME_CTRL_TX | DME_CTRL_RX | DME_CTRL_IRQ);
 
-    calibrate();
+    xil_printf("D0 = %lu cycles (%lu.%02lu us), built in. To re-measure: GS at 0 m on the VIO, then c.\r\n",
+               (unsigned long)cal_d0, (unsigned long)(cal_d0 / 100), (unsigned long)(cal_d0 % 100));
     help();
+    start_search();
 
     XTime_GetTime(&next);
     next += COUNTS_PER_SECOND;

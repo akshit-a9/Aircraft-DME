@@ -4,17 +4,25 @@ After the 2 Nov class update the pulses are 7 µs, spaced 12 µs apart, on a 10 
 ground station (GS) is the professor's `groundStation` IP. Our Milestone 3 ground station is no
 longer in the design (its files stay in the repo).
 
+The block design follows the professor's example (`docs/gs_example_1.png`): the GS sits in an
+**ATC** hierarchy with a **VIO** that sets every one of its inputs. The aircraft is connected to the
+GS only by the radio link: its interrogation goes out, the GS's `o_gs_out` comes back. The aircraft
+cannot see or set anything in the GS.
+
 ```
               Zynq PS (sw/main.c)
                  │ AXI-Lite (0x43C00000)          ▲ IRQ_F2P[0] = 61, once per listening window
                  ▼                                │
-   ┌──────────────── dme_aircraft (rtl/dme_aircraft.v, module reference) ───────────────┐
-   │ dme_tx: pair every 1/rate s + random jitter ──tx_pulse / tx_data──►                │
-   │ dme_rx: envelope ─► pulse ─► pair check ─► window: timestamp every pair ─► irq     │
-   │ GS control registers ─────────────────────────────────────────────────────►        │
-   └──────────────┬──────────────────────────────────────▲─────────────────────────────┘
-                  ▼                                       │ o_gs_out, o_gs_pulse,
-        groundStation (docs/groundStationexample)  ───────┘ o_distance, errors
+   ┌──────────── dme_aircraft (rtl/dme_aircraft.v, module reference, "DME") ────────────┐
+   │ dme_tx: pair every 1/rate s + random jitter ──────────────── tx_pulse / tx_data ──►│──┐
+   │ dme_rx: envelope ─► pulse ─► pair check ─► window: timestamp every pair ─► irq     │  │
+   └──────────────────────────────────────────────────────────────────── rxin ◄─────────┘  │
+                                                                             ▲             │
+   ┌──────────── ATC ───────────────────────────────────────────────────────┼─────────────▼┐
+   │  vio ──(distance, speed, direction, fly, efficiency, squitter...)──► groundStation   │
+   │  vio ◄──(o_distance, width / delay error)─────────────────────────── o_gs_out ──────►│
+   └──────────────────────────────────────────────────────────────────────────────────────┘
+   ila watches tx, the reply, our envelope / pulse / pair, o_distance and the GS errors
 ```
 
 Everything runs on FCLK0 = 100 MHz. 1 cycle = 10 ns.
@@ -34,25 +42,50 @@ xsct scripts/run.tcl zybo                                      (programs the boa
 Outputs go to `build/<board>/` (ignored by git). The professor's GS IP is in `docs/groundStationexample`
 and is part of the repository, so a fresh clone builds as it is.
 
+## Setting the ground station: the VIO
+
+In Vivado: Open Hardware Manager → Auto Connect → `hw_vio_1`. Add all probes. The outputs (start
+values in brackets) drive the GS inputs; the inputs show what the GS is doing.
+
+| VIO probe | GS input | Start | |
+|---|---|---|---|
+| `set_pulse_en` | `i_pulse_en` | 1 | keep 1 |
+| `set_distance_m` | `i_distance` | 0 | metres, 0–389,000 |
+| `set_ident` | `i_ident` | 0 | keep 0 |
+| `set_away` | `i_direction` | 0 | 0 towards, 1 away |
+| `set_efficiency` | `i_efficiency` | 100 | % |
+| `set_fly` | `i_var_distance` | 0 | 1 = fly |
+| `set_squitter_on` | `i_squitter_en` | 0 | |
+| `set_jitter` | `i_jitter_en` | 0 | keep 0 |
+| `set_squitter_pps` | `i_pulse_rate` | 2500 | pairs/s |
+| `set_speed_mps` | `i_speed` | 200 | m/s, 24–200 |
+| `gs_distance_now` (input) | `o_distance` | | where the GS is now |
+| `gs_width_error`, `gs_delay_error` (inputs) | error outputs | | 1 = our pulse was rejected |
+
+The widths and order of the ten outputs are the professor's. The three inputs are ours, so that
+the GS's live distance can be read next to what the aircraft prints. The GS loads `i_distance`
+only when the value changes.
+
 ## Files
 
 | File | What it is |
 |---|---|
-| `rtl/dme_aircraft.v` | Top: AXI-Lite registers, GS control lines, error counters, ILA helpers |
+| `rtl/dme_aircraft.v` | The aircraft: AXI-Lite registers, transmitter, receiver, ILA helpers. Ports: `tx_pulse`, `tx_data`, `rxin`, `irq` |
 | `rtl/dme_tx.v` | Interrogator: half-sine pulse pair, PRF jitter, 10 MHz carrier (10-entry table) |
 | `rtl/dme_rx.v` | Receiver: 10-sample sum-of-squares envelope, hysteresis, pair check, listening window, 32 timestamps |
 | `rtl/half_sine_1024.mem` | Pulse shape, made by `scripts/half_sine_lut.py` |
-| `sim/tb_dme_system.v` | dme_aircraft + groundStation, self-checking |
+| `sim/tb_dme_system.v` | dme_aircraft + groundStation, GS set by testbench "VIO" registers, self-checking |
 | `sim/gs_ip_models.v` | Simulation stand-ins for the GS's FIFO, dividers and DDS |
 | `constraints/gs_timing.xdc` | Two 2-cycle timing exceptions around the GS IP (see Timing) |
 | `scripts/build.tcl`, `vitis.tcl`, `run.tcl` | Build and run |
+| `scripts/dme_viz.py` | Live plots of the report, and a command box |
 | `sw/main.c`, `sw/dme.h`, `sw/intc.c/.h` | The program |
 
 ## Registers (`sw/dme.h`)
 
 | Offset | Name | Reset | Meaning |
 |---|---|---|---|
-| 0x00 | CTRL | 0x3 | bit0 TX, bit1 RX, bit2 IRQ, bit3 RX_SRC (1 = take `o_gs_pulse` instead of demodulating `o_gs_out`) |
+| 0x00 | CTRL | 0x3 | bit0 TX, bit1 RX, bit2 IRQ |
 | 0x04 | STATUS | 0 | bit0 DONE: a window closed. Write 1 to clear (drops the irq) |
 | 0x08 | PERIOD | 1,000,000 | Cycles between interrogations before jitter |
 | 0x0C | JITTER | 0x1FFFF | Extra random cycles per interrogation = LFSR & JITTER (up to 1.31 ms) |
@@ -65,15 +98,10 @@ and is part of the repository, so a fresh clone builds as it is.
 | 0x30 | COUNT | | Pairs in the last window (only the first 32 are stored) |
 | 0x34 / 0x38 | TX_COUNT / RX_PAIRS | | Interrogations sent / valid pairs received |
 | 0x3C | ILA_DECIM | 4 | ILA capture strobe period |
-| 0x40 | GS_DISTANCE | 0 | GS `i_distance`, metres |
-| 0x44 | GS_SPEED | 200 | GS `i_speed`, m/s |
-| 0x48 | GS_FLAGS | 0 | bit0 fly, bit1 away, bit2 squitter |
-| 0x4C | GS_EFF | 100 | GS `i_efficiency`, % |
-| 0x50 | GS_SQ_RATE | 2500 | GS `i_pulse_rate`, squitter pairs/s |
-| 0x54 | GS_DIST_NOW | | GS `o_distance` |
-| 0x58 | GS_ERRORS | | [15:0] width-error rises, [31:16] spacing-error rises |
-| 0x5C | ID | 0x444D4502 | Checked by the program at start-up |
+| 0x5C | ID | 0x444D4503 | Version 3 (no GS registers). Checked by the program at start-up |
 | 0x80–0xFC | TS[0..31] | | P1 time of each pair in the last window, cycles after our P1 |
+
+There are no ground-station registers: offsets 0x40–0x58 read 0.
 
 ## How the distance is found
 
@@ -86,8 +114,10 @@ and is part of the repository, so a fresh clone builds as it is.
 1. **Timing in hardware.** Each interrogation opens a 3.8 ms window. Every valid pair heard in it
    stores the time of its P1, in cycles since our P1. At the end of the window the processor gets one
    interrupt and copies the list.
-2. **Calibration.** With the GS at 0 m and no squitter, the program averages 50 replies: this is the
-   fixed delay D0 (≈ 5150 cycles: the GS's 50 µs plus the pipelines and the threshold point).
+2. **Fixed delay D0.** Built into the program as 5153 cycles (51.53 µs: the GS's 50 µs plus the
+   detection delay), measured on both boards with the GS at 0 m. To re-measure: set the GS to 0 m on
+   the VIO, wait for TRACK, type `c`. Whatever the aircraft measures then is fixed delay, and is added
+   to D0. The operator tells the aircraft "this is 0 m"; the aircraft reads nothing from the GS.
 3. **Distance.** `r = t − D0` is the round trip. The GS delays each way by
    `floor(metres × 334 × 33 / 32768)` cycles, so `metres = (r + 1) × 32768 / 22044`
    (the +1 makes up for the two floors). This is the GS's own scale, 0.8 % above the speed of light,
@@ -99,14 +129,15 @@ and is part of the repository, so a fresh clone builds as it is.
    - TRACK (30 pps): take the pair closest to the median of the last 5 replies, within ±1.2 km
      (the GS jumps 1 km at a time). 15 windows in a row without one: back to SEARCH.
    - The printed distance is that median of the last 5 replies (about 0.2 s). A squitter that slips
-     into the gate does not move it, and it follows a 1 km step within about 0.2 s. A per-second
-     median, used at first, lagged a whole kilometre in about half of the seconds with a step.
+     into the gate does not move it, and it follows a 1 km step within about 0.2 s.
+   - A new distance set on the VIO is outside the gate: after 15 empty windows (0.5 s) the aircraft
+     searches again and locks on the new distance, under 1 s in all. Nobody tells it.
 5. **Speed.** The GS moves in 1 km steps every ⌊1000 / v⌋ s. The program times the steps:
    speed = 1000 m × steps / time, over up to the last 4 steps. 150 m/s therefore reads 166 m/s,
    which is what the GS really does.
    - The GS's step timer keeps running through a speed or direction change, so the first step after
-     `v` still comes after the old period. When a step period differs from the previous one by more
-     than 12%, the older steps are dropped, and the new speed shows at the first new-length period.
+     a new speed still comes after the old period. When a step period differs from the previous one by
+     more than 12%, the older steps are dropped, and the new speed shows at the first new-length period.
      A direction change keeps the history: the period across it is still a full one.
    - Fly off freezes the GS's timer. No step for 1.5 × the last period + 1 s shows `speed ---`. A step
      after a longer gap than that starts the history again, so the pause is never taken for a slow speed.
@@ -114,9 +145,10 @@ and is part of the repository, so a fresh clone builds as it is.
 ## Simulation
 
 `sim/tb_dme_system.v` (xsim; sources listed in its header) checks, for GS input modes 1 and 0:
-calibration, static distance at 1.234 / 10 / 50 km within ±6 m, squitter at 2500 pps, efficiency 60 %,
-the `o_gs_pulse` path, and zero GS width/spacing errors. Last result: all pass in both modes.
-Errors were within ±2 m with square pulses and ±4 m with modulated input.
+the ID, that no GS registers are left in the aircraft, the zero delay, static distance at
+1.234 / 10 / 50 km within ±6 m, squitter at 2500 pps, efficiency 60 %, and zero GS width/spacing
+errors. The GS settings are testbench registers, as the VIO on the board. Last result: all pass in
+both modes; D0 = 5153 cycles (mod 1) and 5183 (mod 0).
 
 The simulated DDS is exactly 10 MHz, so that test cannot see the carrier-phase drift. `sim/tb_rx_phase.v`
 feeds `dme_rx` one GS-style pulse at 20 carrier phases between 0° and 36°. The point where the receiver
@@ -124,14 +156,14 @@ sees the pulse start moved by 7 cycles (≈ 10 m) with the old |x| envelope and 
 
 ## Timing
 
-Without exceptions the design misses 100 MHz by 0.72 ns. Both failing paths have two cycles by design,
-and `constraints/gs_timing.xdc` says so. Zybo build: worst setup slack −0.716 ns without the
-exceptions, **+0.943 ns** with them; hold +0.025 ns. Utilisation: 10 % LUTs, 34 % block RAM, 6 DSPs.
+ZedBoard build with the VIO: worst setup slack **+1.211 ns**, hold +0.032 ns at 100 MHz.
+Utilisation: 10.6 % LUTs, 34 % block RAM (mostly the ILA), 7 DSPs.
+
+Two paths have two clock cycles by design, and `constraints/gs_timing.xdc` says so:
 
 1. Inside the GS, `delayModel.v` computes `i_dist_m*334*33/32768` in one cycle, but only loads it into
    `delayCounter` at least 3 clocks after the distance changes.
-2. Our GS settings registers (distance, speed, flags, efficiency, squitter rate) only change on a
-   software write.
+2. The GS settings come from the VIO and only change when someone types a new value.
 
 Our own transmitter originally failed too (pulse position → table-address multiply → table read in
 one cycle). It is now two pipeline stages, so no exception covers it.
@@ -142,7 +174,6 @@ one cycle). It is now two pipeline stages, so no exception covers it.
 - Speeds below 24 m/s overflow inside the GS's distance model.
 - Each 1 km step resets the GS's delay FIFO, so the reply in flight is lost (one miss per step).
 - 32 timestamps per window. At 2500 pps there are about 10.
-- The GS loads `i_distance` only when the value changes. The `d` command writes the distance ± 1 m
-  first, so setting the same value again (after flying away from it) still works.
 - With squitter on, distances read about 3 m higher (2 cycles). The GS's output mux stays on the last
   source, usually the squitter, and takes 1–2 clocks to switch to the reply.
+- D0 is built in for square-pulse GS input (mod = 1). With mod = 0 it is 30 cycles longer: zero with `c`.

@@ -9,10 +9,12 @@
 # Output: build/<board>/vivado/      the Vivado project (open it to use the ILA)
 #         build/<board>/dme_<board>.xsa
 #
-# Block design:
+# Block design, as in the professor's example (docs/gs_example_1.png):
 #   ps7 (board preset, FCLK0 100 MHz, IRQ_F2P) --AXI--> dme_ac (rtl/dme_aircraft.v, module ref)
-#   dme_ac  <--->  gs (professor's groundStation IP from docs/groundStationexample)
-#   ila     watches both
+#   dme_ac tx_pulse / tx_data --> ATC --> o_gs_out --> dme_ac rxin
+#   ATC = hierarchy: gs (professor's groundStation IP) + vio (sets every GS input; shows
+#         o_distance and the GS error flags). The aircraft has no other connection to the GS.
+#   ila watches both
 
 set board  [expr {[llength $argv] > 0 ? [lindex $argv 0] : "zybo"}]
 set gs_mod [expr {[llength $argv] > 1 ? [lindex $argv 1] : 1}]
@@ -73,8 +75,69 @@ set_property -dict [list \
     CONFIG.PCW_IRQ_F2P_INTR {1}] [get_bd_cells ps7]
 
 create_bd_cell -type module -reference dme_aircraft dme_ac
-create_bd_cell -type ip -vlnv xilinx.com:user:groundStation:1.0 gs
-set_property CONFIG.mod $gs_mod [get_bd_cells gs]
+
+# ---- ATC: the ground station and the VIO that sets it ----
+create_bd_cell -type hier ATC
+create_bd_pin -dir I                ATC/clk_100
+create_bd_pin -dir I                ATC/i_dme_pulse
+create_bd_pin -dir I -from 11 -to 0 ATC/i_dme_data
+create_bd_pin -dir O -from 11 -to 0 ATC/o_gs_out
+create_bd_pin -dir O                ATC/o_gs_pulse
+create_bd_pin -dir O -from 19 -to 0 ATC/o_distance
+create_bd_pin -dir O                ATC/o_pulse_width_error
+create_bd_pin -dir O                ATC/o_pulse_delay_error
+
+create_bd_cell -type ip -vlnv xilinx.com:user:groundStation:1.0 ATC/gs
+set_property CONFIG.mod $gs_mod [get_bd_cells ATC/gs]
+
+# VIO outputs: name, width, start value, GS input. Widths and order as in the professor's VIO.
+set vio_out {
+    set_pulse_en      1   0x1    i_pulse_en
+    set_distance_m    20  0x0    i_distance
+    set_ident         1   0x0    i_ident
+    set_away          1   0x0    i_direction
+    set_efficiency    7   0x64   i_efficiency
+    set_fly           1   0x0    i_var_distance
+    set_squitter_on   1   0x0    i_squitter_en
+    set_jitter        1   0x0    i_jitter_en
+    set_squitter_pps  20  0x9C4  i_pulse_rate
+    set_speed_mps     8   0xC8   i_speed
+}
+# VIO inputs (shown in the VIO dashboard): name, width, GS output
+set vio_in {
+    gs_distance_now   20  o_distance
+    gs_width_error    1   o_pulse_width_error
+    gs_delay_error    1   o_pulse_delay_error
+}
+create_bd_cell -type ip -vlnv xilinx.com:ip:vio:3.0 ATC/vio
+set cfg [list CONFIG.C_NUM_PROBE_OUT [expr {[llength $vio_out] / 4}] \
+              CONFIG.C_NUM_PROBE_IN  [expr {[llength $vio_in] / 3}] CONFIG.C_EN_PROBE_IN_ACTIVITY {0}]
+set i 0
+foreach {name w init pin} $vio_out {
+    lappend cfg CONFIG.C_PROBE_OUT${i}_WIDTH $w CONFIG.C_PROBE_OUT${i}_INIT_VAL $init
+    incr i
+}
+set i 0
+foreach {name w pin} $vio_in { lappend cfg CONFIG.C_PROBE_IN${i}_WIDTH $w; incr i }
+set_property -dict $cfg [get_bd_cells ATC/vio]
+
+current_bd_instance ATC
+connect_bd_net -net clk_100 [get_bd_pins clk_100] [get_bd_pins gs/i_clk_100] [get_bd_pins vio/clk]
+connect_bd_net [get_bd_pins i_dme_pulse] [get_bd_pins gs/i_dme_pulse]
+connect_bd_net [get_bd_pins i_dme_data]  [get_bd_pins gs/i_dme_data]
+set i 0
+foreach {name w init pin} $vio_out {
+    connect_bd_net -net $name [get_bd_pins vio/probe_out$i] [get_bd_pins gs/$pin]
+    incr i
+}
+set i 0
+foreach {name w pin} $vio_in {
+    connect_bd_net -net $name [get_bd_pins gs/$pin] [get_bd_pins vio/probe_in$i] [get_bd_pins $pin]
+    incr i
+}
+connect_bd_net -net o_gs_out   [get_bd_pins gs/o_gs_out]   [get_bd_pins o_gs_out]
+connect_bd_net -net o_gs_pulse [get_bd_pins gs/o_gs_pulse] [get_bd_pins o_gs_pulse]
+current_bd_instance /
 
 # AXI: PS GP0 -> interconnect -> dme_ac (also adds the reset block and clocks)
 apply_bd_automation -rule xilinx.com:bd_rule:axi4 \
@@ -83,33 +146,13 @@ apply_bd_automation -rule xilinx.com:bd_rule:axi4 \
              intc_ip {New AXI Interconnect} master_apm {0}} \
     [get_bd_intf_pins dme_ac/s_axi]
 
-connect_bd_net [get_bd_pins ps7/FCLK_CLK0] [get_bd_pins gs/i_clk_100]
+connect_bd_net [get_bd_pins ps7/FCLK_CLK0] [get_bd_pins ATC/clk_100]
 connect_bd_net [get_bd_pins dme_ac/irq]    [get_bd_pins ps7/IRQ_F2P]
 
-# aircraft -> ground station
-foreach {from to} {
-    tx_pulse        i_dme_pulse
-    tx_data         i_dme_data
-    gs_distance     i_distance
-    gs_speed        i_speed
-    gs_direction    i_direction
-    gs_fly          i_var_distance
-    gs_efficiency   i_efficiency
-    gs_squitter_en  i_squitter_en
-    gs_pulse_rate   i_pulse_rate
-    gs_pulse_en     i_pulse_en
-    gs_ident        i_ident
-    gs_jitter_en    i_jitter_en
-} { connect_bd_net [get_bd_pins dme_ac/$from] [get_bd_pins gs/$to] }
-
-# ground station -> aircraft
-foreach {from to} {
-    o_gs_out             gs_out
-    o_gs_pulse           gs_pulse
-    o_distance           gs_distance_now
-    o_pulse_width_error  gs_width_err
-    o_pulse_delay_error  gs_delay_err
-} { connect_bd_net [get_bd_pins gs/$from] [get_bd_pins dme_ac/$to] }
+# the radio link: aircraft tx -> ground station, ground station reply -> aircraft rxin
+connect_bd_net [get_bd_pins dme_ac/tx_pulse] [get_bd_pins ATC/i_dme_pulse]
+connect_bd_net [get_bd_pins dme_ac/tx_data]  [get_bd_pins ATC/i_dme_data]
+connect_bd_net [get_bd_pins ATC/o_gs_out]    [get_bd_pins dme_ac/rxin]
 
 # ILA: capture only when dbg_ila_cap = 1 (every ILA_DECIM cycles, plus each tx P1 and pair)
 create_bd_cell -type ip -vlnv xilinx.com:ip:ila:6.2 ila
@@ -118,16 +161,16 @@ set probes {
     dme_ac/dbg_tx_p1       1
     dme_ac/tx_pulse        1
     dme_ac/tx_data         12
-    gs/o_gs_pulse          1
-    gs/o_gs_out            12
-    dme_ac/dbg_env         16
-    dme_ac/dbg_pulse       1
-    dme_ac/dbg_pair_valid  1
-    dme_ac/dbg_win_open    1
-    dme_ac/dbg_time_us     16
-    gs/o_distance          20
-    gs/o_pulse_width_error 1
-    gs/o_pulse_delay_error 1
+    ATC/o_gs_pulse          1
+    ATC/o_gs_out            12
+    dme_ac/dbg_env          16
+    dme_ac/dbg_pulse        1
+    dme_ac/dbg_pair_valid   1
+    dme_ac/dbg_win_open     1
+    dme_ac/dbg_time_us      16
+    ATC/o_distance          20
+    ATC/o_pulse_width_error 1
+    ATC/o_pulse_delay_error 1
 }
 set n [expr {[llength $probes] / 2}]
 set cfg [list CONFIG.C_MONITOR_TYPE {Native} CONFIG.C_NUM_OF_PROBES $n \

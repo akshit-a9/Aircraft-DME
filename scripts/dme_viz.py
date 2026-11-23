@@ -5,11 +5,15 @@
     python scripts/dme_viz.py COM9 --log run.csv    (also save every second to a CSV file)
     python scripts/dme_viz.py --replay saved.txt    (plot a saved terminal log, no board)
 
-Type commands (d 50000, f, v 200, e 60, q 2500, t, a, c, ...) in the box at the bottom and press
-Enter: they go to the board exactly as from a serial terminal. Every line from the board is also
-printed in this console.
+Type commands (c, r, w 700, i 4, s, h) in the box at the bottom and press Enter: they go to the
+board exactly as from a serial terminal. Every line from the board is also printed in this console.
 
-Panels: distance (GS vs aircraft), aircraft error in metres, speed (+ away / - towards),
+The ground station is set on the VIO in Vivado, and the aircraft cannot see it, so the board only
+prints the AC line: the measured distance and speed. Compare them with the VIO's set_distance_m and
+gs_distance_now. (Logs from the older firmware, which also printed a GS line, still plot the
+GS-vs-aircraft comparison.)
+
+Panels: distance, error against the GS (old logs only), speed (+ away / - towards),
 replies per second and pairs per window. Needs: pip install pyserial matplotlib
 """
 import argparse
@@ -41,6 +45,8 @@ AC_PW = re.compile(r"pairs/window\s+([\d.]+)")
 FIELDS = ["t", "gs_set_km", "gs_now_km", "gs_fly", "gs_away", "gs_speed", "gs_eff", "gs_squitter",
           "gs_err_w", "gs_err_d", "ac_state", "ac_km", "ac_speed", "spread_min_m", "spread_max_m",
           "replies", "windows", "pairs_per_window", "gs_v_eff"]
+NO_GS = {k: None for k in ("gs_set_km", "gs_now_km", "gs_fly", "gs_away", "gs_speed", "gs_eff",
+                           "gs_squitter", "gs_err_w", "gs_err_d")}
 
 
 class Report:
@@ -66,19 +72,20 @@ class Report:
                            gs_err_w=int(m.group(8)), gs_err_d=int(m.group(9)))
             return None
         m = AC_RE.search(line)
-        if m and self.gs is not None:
-            s = dict(self.gs, t=self.t, ac_state=m.group(1), ac_km=None, ac_speed=None,
+        if m:
+            s = dict(self.gs or NO_GS, t=self.t, ac_state=m.group(1), ac_km=None, ac_speed=None,
                      spread_min_m=None, spread_max_m=None, replies=None, windows=None,
-                     pairs_per_window=None)
+                     pairs_per_window=None, gs_v_eff=None)
             self.t += 1
-            # The GS finishes its current step period before a new speed / direction applies,
-            # so switch at its next step (fly off: at once).
-            target = gs_effective_speed(s)
-            stepped = self.prev_now is not None and s["gs_now_km"] != self.prev_now
-            if target == 0 or self.v_gs == 0 or stepped:
-                self.v_gs = target
-            self.prev_now = s["gs_now_km"]
-            s["gs_v_eff"] = self.v_gs
+            if self.gs is not None:
+                # The GS finishes its current step period before a new speed / direction applies,
+                # so switch at its next step (fly off: at once).
+                target = gs_effective_speed(s)
+                stepped = self.prev_now is not None and s["gs_now_km"] != self.prev_now
+                if target == 0 or self.v_gs == 0 or stepped:
+                    self.v_gs = target
+                self.prev_now = s["gs_now_km"]
+                s["gs_v_eff"] = self.v_gs
             if (k := AC_KM.search(line)):
                 s["ac_km"] = float(k.group(1))
             if s["ac_state"] == "TRACK":
@@ -254,10 +261,14 @@ def main():
         l_set.set_data(t, series("gs_set_km", rows))
         l_now.set_data(t, series("gs_now_km", rows))
         l_ac.set_data(t, series("ac_km", rows))
-        err = [(r["ac_km"] - r["gs_now_km"]) * 1000 if r["ac_km"] is not None else float("nan") for r in rows]
+        err = [(r["ac_km"] - r["gs_now_km"]) * 1000 if r["ac_km"] is not None and r["gs_now_km"] is not None
+               else float("nan") for r in rows]
         l_err.set_data(t, err)
         off = sum(1 for e in err if e == e and abs(e) > 20)
-        err_note.set_text(f"{off} s off-scale (the second of a 1 km step lags)" if off else "")
+        if rows[-1]["gs_now_km"] is None:
+            err_note.set_text("ground station on the VIO: compare with gs_distance_now in Vivado")
+        else:
+            err_note.set_text(f"{off} s off-scale (the second of a 1 km step lags)" if off else "")
         l_vgs.set_data(t, series("gs_v_eff", rows))
         l_vac.set_data(t, series("ac_speed", rows))
         l_rep.set_data(t, [100.0 * r["replies"] / r["windows"] if r["windows"] else float("nan") for r in rows])
@@ -270,18 +281,29 @@ def main():
         fit(ax_v, series("gs_v_eff", rows) + series("ac_speed", rows) + [-50, 50], min_span=100)
 
         s = rows[-1]
-        fly = f"fly {'away' if s['gs_away'] else 'towards'} {s['gs_speed']} m/s" if s["gs_fly"] else "static"
-        sq = f"squitter {s['gs_squitter']} pps" if s["gs_squitter"] else "squitter off"
-        ac = (f"TRACK {s['ac_km']:.3f} km  speed " +
-              (f"{abs(s['ac_speed'])} m/s {'away' if s['ac_speed'] > 0 else 'towards'}" if s["ac_speed"] else "---")
-              if s["ac_state"] == "TRACK" else "SEARCH looking for our reply")
-        err_now = f"{err[-1]:+.0f} m" if err[-1] == err[-1] else "-"
+        if s["ac_state"] != "TRACK":
+            ac = "SEARCH looking for our reply"
+        elif s["ac_km"] is None:
+            ac = "TRACK no reply this second"
+        else:
+            ac = (f"TRACK {s['ac_km']:.3f} km  speed " +
+                  (f"{abs(s['ac_speed'])} m/s {'away' if s['ac_speed'] > 0 else 'towards'}"
+                   if s["ac_speed"] else "---"))
+        if s["gs_now_km"] is None:
+            gs_line = "GS  set on the VIO in Vivado (the aircraft cannot see it)"
+            err_txt = ""
+        else:
+            fly = f"fly {'away' if s['gs_away'] else 'towards'} {s['gs_speed']} m/s" if s["gs_fly"] else "static"
+            sq = f"squitter {s['gs_squitter']} pps" if s["gs_squitter"] else "squitter off"
+            gs_line = (f"GS  set {s['gs_set_km']:.3f} km   now {s['gs_now_km']:.3f} km   {fly}   eff {s['gs_eff']}%"
+                       f"   {sq}   GS errors w{s['gs_err_w']} d{s['gs_err_d']}")
+            err_txt = f"   (error {err[-1]:+.0f} m)" if err[-1] == err[-1] else ""
         status.set_text(
-            f"GS  set {s['gs_set_km']:.3f} km   now {s['gs_now_km']:.3f} km   {fly}   eff {s['gs_eff']}%   {sq}"
-            f"   GS errors w{s['gs_err_w']} d{s['gs_err_d']}\n"
-            f"AC  {ac}   (error {err_now})   replies {s['replies']}/{s['windows']}   pairs/window {s['pairs_per_window']}\n"
+            f"{gs_line}\n"
+            f"AC  {ac}{err_txt}   replies {s['replies']}/{s['windows']}   pairs/window {s['pairs_per_window']}\n"
             + ("    board said: " + "  |  ".join(rep.recent_messages()) if rep.recent_messages() else ""))
-        status.set_color("C3" if s["gs_err_w"] or s["gs_err_d"] else ("black" if s["ac_state"] == "TRACK" else "C1"))
+        gs_bad = bool(s["gs_err_w"]) or bool(s["gs_err_d"])
+        status.set_color("C3" if gs_bad else ("black" if s["ac_state"] == "TRACK" else "C1"))
         return []
 
     if a.snapshot:

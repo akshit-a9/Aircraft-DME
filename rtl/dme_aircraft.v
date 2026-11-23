@@ -1,9 +1,13 @@
 `timescale 1ns / 1ps
-// dme_aircraft.v - the whole aircraft DME behind one AXI-Lite slave, plus the control lines
-// of the professor's groundStation IP. Used in the block design as a module reference.
+// dme_aircraft.v - the whole aircraft DME behind one AXI-Lite slave. Used in the block design
+// as a module reference ("DME" in the professor's example).
+//
+// The aircraft only sends pulses (tx_pulse, tx_data) and listens to the reply signal (rxin =
+// the GS's o_gs_out). It has no connection to the ground station's settings or status: those
+// are set from a VIO in the "ATC" hierarchy, as in docs/gs_example_1.png.
 //
 // Register map (byte offsets). Reset values let the loop run with no software at all.
-//   0x00 CTRL        RW 0x3      bit0 TX_EN, bit1 RX_EN, bit2 IRQ_EN, bit3 RX_SRC (1 = o_gs_pulse)
+//   0x00 CTRL        RW 0x3      bit0 TX_EN, bit1 RX_EN, bit2 IRQ_EN
 //   0x04 STATUS      R/W1C       bit0 DONE: a listening window closed
 //   0x08 PERIOD      RW 1000000  cycles between interrogations before jitter (100 pps)
 //   0x0C JITTER      RW 0x1FFFF  random extra delay per interrogation = lfsr & JITTER (<= 1.31 ms)
@@ -19,14 +23,7 @@
 //   0x34 TX_COUNT    RO          interrogations sent
 //   0x38 RX_PAIRS    RO          valid pairs received
 //   0x3C ILA_DECIM   RW 4        ila_cap strobes every ILA_DECIM cycles (ILA capture control)
-//   0x40 GS_DISTANCE RW 0        ground station i_distance, metres
-//   0x44 GS_SPEED    RW 200      i_speed, m/s
-//   0x48 GS_FLAGS    RW 0        bit0 i_var_distance (fly), bit1 i_direction (1 = away), bit2 i_squitter_en
-//   0x4C GS_EFF      RW 100      i_efficiency, %
-//   0x50 GS_SQ_RATE  RW 2500     i_pulse_rate, squitter pairs/s
-//   0x54 GS_DIST_NOW RO          o_distance, metres
-//   0x58 GS_ERRORS   RO          [15:0] o_pulse_width_error rises, [31:16] o_pulse_delay_error rises
-//   0x5C ID          RO 0x444D4502
+//   0x5C ID          RO 0x444D4503 ("DME", version 3: no ground-station registers)
 //   0x80..0xFC TS[0..31] RO      P1 time of each valid pair in the last window, cycles after tx P1
 
 module dme_aircraft (
@@ -60,26 +57,10 @@ module dme_aircraft (
     (* X_INTERFACE_PARAMETER = "SENSITIVITY LEVEL_HIGH" *)
     output wire        irq,
 
-    // to the ground station
-    output wire               tx_pulse,      // -> i_dme_pulse (mod = 1)
-    output wire signed [11:0] tx_data,       // -> i_dme_data  (mod = 0)
-    output wire [19:0] gs_distance,          // -> i_distance
-    output wire [7:0]  gs_speed,             // -> i_speed
-    output wire        gs_direction,         // -> i_direction
-    output wire        gs_fly,               // -> i_var_distance
-    output wire [6:0]  gs_efficiency,        // -> i_efficiency
-    output wire        gs_squitter_en,       // -> i_squitter_en
-    output wire [19:0] gs_pulse_rate,        // -> i_pulse_rate
-    output wire        gs_pulse_en,          // -> i_pulse_en (always 1)
-    output wire        gs_ident,             // -> i_ident    (always 0)
-    output wire        gs_jitter_en,         // -> i_jitter_en (always 0)
-
-    // from the ground station
-    input  wire signed [11:0] gs_out,        // o_gs_out
-    input  wire        gs_pulse,             // o_gs_pulse
-    input  wire [19:0] gs_distance_now,      // o_distance
-    input  wire        gs_width_err,         // o_pulse_width_error
-    input  wire        gs_delay_err,         // o_pulse_delay_error
+    // the radio link: our interrogation out, the received signal in
+    output wire               tx_pulse,      // -> GS i_dme_pulse (mod = 1)
+    output wire signed [11:0] tx_data,       // -> GS i_dme_data  (mod = 0)
+    input  wire signed [11:0] rxin,          // <- GS o_gs_out: replies and squitters
 
     // debug, for the ILA
     output wire        dbg_tx_p1,
@@ -96,23 +77,7 @@ module dme_aircraft (
     // ---------------- registers ----------------
     reg [31:0] ctrl, period, jitter, window, step, ila_decim;
     reg [15:0] width, spacing, th_hi, th_lo, expected, tol;
-    reg [19:0] gs_dist_r, gs_rate_r;
-    reg [7:0]  gs_speed_r;
-    reg [2:0]  gs_flags;
-    reg [6:0]  gs_eff_r;
     reg        clear_done;
-    reg [15:0] werr_cnt, derr_cnt;
-
-    assign gs_distance    = gs_dist_r;
-    assign gs_speed       = gs_speed_r;
-    assign gs_fly         = gs_flags[0];
-    assign gs_direction   = gs_flags[1];
-    assign gs_squitter_en = gs_flags[2];
-    assign gs_efficiency  = gs_eff_r;
-    assign gs_pulse_rate  = gs_rate_r;
-    assign gs_pulse_en    = 1'b1;
-    assign gs_ident       = 1'b0;
-    assign gs_jitter_en   = 1'b0;
 
     // ---------------- datapath ----------------
     wire        tx_p1;
@@ -127,8 +92,8 @@ module dme_aircraft (
         .tx_p1(tx_p1), .tx_pulse(tx_pulse), .tx_data(tx_data), .tx_count(tx_count));
 
     dme_rx u_rx (
-        .clk(clk), .rst_n(rst_n), .enable(ctrl[1]), .src_pulse(ctrl[3]),
-        .rx_data(gs_out), .rx_pulse_in(gs_pulse),
+        .clk(clk), .rst_n(rst_n), .enable(ctrl[1]), .src_pulse(1'b0),
+        .rx_data(rxin), .rx_pulse_in(1'b0),
         .th_hi(th_hi), .th_lo(th_lo), .expected(expected), .tol(tol), .window(window),
         .tx_p1(tx_p1), .clear_done(clear_done), .ts_raddr(ts_raddr), .ts_rdata(ts_rdata),
         .env(dbg_env), .pulse(dbg_pulse), .pair_valid(dbg_pair_valid), .win_open(dbg_win_open),
@@ -136,20 +101,6 @@ module dme_aircraft (
 
     assign irq       = done & ctrl[2];
     assign dbg_tx_p1 = tx_p1;
-
-    // ground-station error counters (rising edges)
-    reg werr_d, derr_d;
-    always @(posedge clk) begin
-        werr_d <= gs_width_err;
-        derr_d <= gs_delay_err;
-        if (!rst_n) begin
-            werr_cnt <= 16'd0;
-            derr_cnt <= 16'd0;
-        end else begin
-            if (gs_width_err && !werr_d) werr_cnt <= werr_cnt + 16'd1;
-            if (gs_delay_err && !derr_d) derr_cnt <= derr_cnt + 16'd1;
-        end
-    end
 
     // ILA helpers: microseconds since tx P1, and a capture strobe
     reg [6:0]  us_div;
@@ -184,8 +135,6 @@ module dme_aircraft (
             width <= 16'd700;  spacing <= 16'd1200;  step <= 32'd95870;  window <= 32'd380000;
             th_hi <= 16'd6000;  th_lo <= 16'd4000;  expected <= 16'd1202;  tol <= 16'd60;
             ila_decim <= 32'd4;
-            gs_dist_r <= 20'd0;  gs_speed_r <= 8'd200;  gs_flags <= 3'd0;  gs_eff_r <= 7'd100;
-            gs_rate_r <= 20'd2500;
         end else begin
             s_axi_awready <= 1'b0;
             s_axi_wready  <= 1'b0;
@@ -209,11 +158,6 @@ module dme_aircraft (
                     6'h0A: expected   <= s_axi_wdata[15:0];
                     6'h0B: tol        <= s_axi_wdata[15:0];
                     6'h0F: ila_decim  <= s_axi_wdata;
-                    6'h10: gs_dist_r  <= s_axi_wdata[19:0];
-                    6'h11: gs_speed_r <= s_axi_wdata[7:0];
-                    6'h12: gs_flags   <= s_axi_wdata[2:0];
-                    6'h13: gs_eff_r   <= s_axi_wdata[6:0];
-                    6'h14: gs_rate_r  <= s_axi_wdata[19:0];
                     default: ;
                 endcase
             end else if (s_axi_bvalid && s_axi_bready)
@@ -254,14 +198,7 @@ module dme_aircraft (
                     5'h0D: s_axi_rdata <= tx_count;
                     5'h0E: s_axi_rdata <= pair_total;
                     5'h0F: s_axi_rdata <= ila_decim;
-                    5'h10: s_axi_rdata <= gs_dist_r;
-                    5'h11: s_axi_rdata <= gs_speed_r;
-                    5'h12: s_axi_rdata <= gs_flags;
-                    5'h13: s_axi_rdata <= gs_eff_r;
-                    5'h14: s_axi_rdata <= gs_rate_r;
-                    5'h15: s_axi_rdata <= gs_distance_now;
-                    5'h16: s_axi_rdata <= {derr_cnt, werr_cnt};
-                    5'h17: s_axi_rdata <= 32'h444D4502;
+                    5'h17: s_axi_rdata <= 32'h444D4503;
                     default: s_axi_rdata <= 32'd0;
                 endcase
             end else if (s_axi_rvalid && s_axi_rready)
