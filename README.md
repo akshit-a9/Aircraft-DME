@@ -1,68 +1,150 @@
-# Aircraft DME – Hardware/Software Co-Design
+# Aircraft DME: Hardware/Software Co-Design on a Zynq FPGA
 
 Course project for **EEE G626: Hardware Software Codesign**.
-Project log: [Click Here](https://1drv.ms/w/c/06f09f519dbeff77/IQCykgljnG60RaGp86mgqrDcAasBfqD8U_PZJCh41xIaxtE?e=S0UaEu)
+Status: **finished** (Nov 2026). Project log: [OneDrive](https://1drv.ms/w/c/06f09f519dbeff77/IQCykgljnG60RaGp86mgqrDcAasBfqD8U_PZJCh41xIaxtE?e=S0UaEu)
 
-## About
+![Live view: the aircraft tracking a ground station flying towards it at 200 m/s, with squitter noise and 60 % reply efficiency](07_docs/screenshots/04_Squitter_and_flying_at_60.png)
 
-A **DME (Distance Measuring Equipment)** tells an aircraft how far it is from a ground station. The aircraft sends pairs of radio pulses; the station replies 50 µs after it hears them; the round-trip time gives the distance.
+## What it is
 
-This project is the aircraft end, tested against the professor's ground-station (GS) IP in the same FPGA, on a **Zybo Z7-20** or a **ZedBoard**:
+A **DME (Distance Measuring Equipment)** is the radio system an aircraft uses to find out how far
+it is from a ground beacon:
 
-- **Transmitter:** a pulse pair (two 7 µs half-sine pulses, 12 µs apart, on a 10 MHz carrier) at a random-jittered rate.
-- **Receiver:** demodulates the GS's output, checks the pairs, and stores the time of every pair heard in a 3.8 ms window after each interrogation. One interrupt per window.
-- **Processor:** finds our reply among the squitters (search, then track), and prints the measured distance and speed.
-- **Ground station:** set from a VIO in Vivado, as in the professor's example (`docs/gs_example_1.png`). The aircraft has no connection to it except the radio link, so it cannot see what the GS is set to.
+1. The aircraft sends a **pair of radio pulses** (the "interrogation").
+2. The ground station hears it, waits a fixed **50 µs**, and sends a pulse pair back (the "reply").
+3. The aircraft times the round trip. Distance = (round-trip time − 50 µs) × speed of light ÷ 2.
 
-Details: [docs/final_design.md](docs/final_design.md).
+The ground station also sends random **squitter** pulses for other aircraft and does not answer
+every interrogation. The aircraft has to pick its own replies out of that noise.
 
-## Requirements covered
+This project builds the **aircraft side** on a Zynq-7020 FPGA (Zybo Z7-20 or ZedBoard), and tests it
+against the professor's ground-station IP running in the same chip. The only link between the two
+is the "radio" wire: the aircraft cannot see the ground station's settings.
 
-| # | Requirement | How |
+## How it works
+
+The work is split between hardware (the FPGA fabric, **PL**) and software (the ARM core, **PS**):
+
+```
+          ARM core (05_sw/main.c)                        what the user sees
+   search / track logic, distance, speed  ──UART──►  "AC TRACK 100.001 km speed 199 m/s"
+          ▲ AXI-Lite registers   ▲ one interrupt per listening window
+          │                      │
+   ┌──────┴──────────── dme_aircraft (01_rtl) ─────────────────────┐
+   │ transmitter: 7 µs half-sine pulses, 12 µs apart, 10 MHz carrier│──► tx ─┐
+   │ receiver:    envelope ► pulse ► pair check ► timestamp (10 ns) │◄── rx ─┤
+   └────────────────────────────────────────────────────────────────┘        │
+                                                                             │
+   ┌──────── ATC: professor's groundStation IP (04_ground_station_ip) ───────┘
+   │ distance, speed, efficiency, squitter set from a VIO in Vivado
+   └─────────────────────────────────────────────────────────────────
+```
+
+- **Hardware does the fast, exact work.** It sends the pulse pairs, demodulates what comes back,
+  checks that two pulses really form a pair, and stamps the arrival time of every pair heard in a
+  3.8 ms window, accurate to one 10 ns clock.
+- **Software does the thinking.** Once per window it reads those timestamps and works out which
+  one is the reply to its own interrogation:
+  - **Search:** the interrogation time is randomly jittered, so the real reply always lands at the
+    same delay while squitters land at random delays. A histogram over 15 windows finds it.
+  - **Track:** once locked, it follows the reply inside a narrow gate and prints distance and speed
+    once a second. If 15 windows in a row miss, it goes back to search.
+
+Full design notes (registers, maths, timing, limits): [07_docs/final_design.md](07_docs/final_design.md).
+
+## Results
+
+All six requirements were met on the board, with the distance within a few metres of the value
+set on the ground station:
+
+| # | Requirement | Result |
 |---|---|---|
-| 1 | Static distance | Subtract the fixed delay (built in, re-measured with `c` at 0 m), then distance = round trip with the GS's own scale |
-| 2 | Flying towards / away | Track mode follows the GS's 1 km steps; speed from the step times |
-| 3 | 60 % reply efficiency | Missing replies are skipped; 15 misses in a row restart the search |
-| 4–6 | Squitter up to 2500 pps (+ flying, + 60 %) | Random jitter on the interrogation rate; search by histogram, track by gate |
+| 1 | Static distance, 0–389 km | Error ±3 m |
+| 2 | Aircraft flying towards / away | Follows every 1 km step, speed shown |
+| 3 | Ground station answers only 60 % of the time | Missing replies skipped, stays locked |
+| 4–6 | Squitter up to 2500 pulse pairs/s (+ flying, + 60 %) | Squitters rejected, stays locked |
 
-## Recent changes
-
-- **GS on a VIO** (Nov 2026): the professor asked that the aircraft must not be able to see the ground station's settings. The GS controls moved out of our RTL into a VIO in an ATC hierarchy; the aircraft only sends and listens.
-- **Final design** (Nov 2026): new pulse spec (7 µs / 12 µs / 10 MHz), the professor's ground-station IP, a listening window with timestamps, squitter rejection. One RTL block (`rtl/dme_aircraft.v`) replaces the three earlier IPs; Tcl scripts build everything. Simulated with the GS's own RTL (all checks pass).
-- **Ground station** (Milestone 3, now retired): our own `dme_ground_station` IP, tested on the ZedBoard to ±0.01 NM. See [docs/ground_station.md](docs/ground_station.md).
-- **Receiver** (Milestone 2): the `dme_pulse_pair_detector` IP. See [docs/receiver.md](docs/receiver.md).
-
-## Folders
-
-| Folder | Contents |
+| Static distances (0 → 389 km → 0) | Flying, 60 % efficiency |
 |---|---|
-| `rtl/` | FPGA code. Final design: `dme_aircraft.v`, `dme_tx.v`, `dme_rx.v`, `half_sine_1024.mem` |
-| `sim/` | Simulations. Final design: `tb_dme_system.v` with `gs_ip_models.v` |
-| `scripts/` | `build.tcl` (Vivado), `vitis.tcl` (C program), `run.tcl` (program the board), table generators |
-| `sw/` | The C program |
-| `docs/` | Design documentation, screenshots, and the professor's GS IP (`docs/groundStationexample/`), which the build uses |
-| `build/` | Everything the scripts generate (not in git) |
-| `ip_repo/`, `vivado/`, `vitis/` | The Milestone 1–3 design (old pulse spec), kept for reference |
+| ![Static distances](07_docs/screenshots/01_Static_Distances.png) | ![Efficiency at 60 %](07_docs/screenshots/03_Efficiency_at_60.png) |
 
-## How to run
+Our pulse pair (top) and the ground station's reply 5 km later (middle), captured on the ILA:
 
-You need **Vivado and Vitis 2022.2**, the board files for your board, and the GS IP in `docs/groundStationexample/`.
+![ILA capture of one round trip at 5 km](07_docs/screenshots/05_ILA_at_5KM.png)
+
+More screenshots and what each shows: [07_docs/screenshots/](07_docs/screenshots/).
+
+## How to run it
+
+### You need
+
+- **Vivado + Vitis 2022.2** (other versions may need small Tcl changes)
+- Board files for your board: Vivado → *Tools → Vivado Store → Boards* → install Zybo Z7-20 or ZedBoard
+- A **Zybo Z7-20** or **ZedBoard**, set to JTAG boot, with the USB PROG/UART cable connected
+- Optional, for the live plots: Python 3 with `pip install pyserial matplotlib`
+
+Clone into a short path (e.g. `D:\dme`): Vivado on Windows can fail on paths longer than 260 characters.
+
+### Build and run (three commands, from the repository root)
 
 ```
-cd D:\Source_Codes\01_Ongoing\01_Aircraft_DME
-vivado -mode batch -source scripts/build.tcl -tclargs zybo      # or zed; about 15 min
-xsct scripts/vitis.tcl zybo
-xsct scripts/run.tcl zybo                                       # board in JTAG mode, terminal at 115200
+vivado -mode batch -source 06_scripts/build.tcl -tclargs zybo     # or zed; ~15 min, makes the bitstream
+xsct 06_scripts/vitis.tcl zybo                                    # builds the C program
+xsct 06_scripts/run.tcl zybo                                      # programs the board and starts it
 ```
 
-The terminal (or `python scripts/dme_viz.py`) prints the measurement once a second:
+Everything is created from the sources by these scripts into `build/<board>/`, which is not in git.
+Nothing has to be clicked in the Vivado GUI.
+
+### Watch it
+
+Open a serial terminal at **115200 baud**, or run the live viewer:
+
+```
+python 06_scripts/dme_viz.py          # finds the COM port by itself
+```
+
+Once a second it prints a line like:
 
 ```
 AC  TRACK  100.001 km  speed ---   spread 99999..100002 m  | replies 30/30  pairs/window 1.0
 ```
 
-Set the ground station in Vivado: Hardware Manager → `hw_vio_1` → `set_distance_m`, `set_speed_mps`, `set_away`, `set_fly`, `set_efficiency`, `set_squitter_on`, `set_squitter_pps`. `gs_distance_now` shows where the GS really is.
+### Move the ground station
 
-UART commands: `c` (zero: GS at 0 m on the VIO, then `c`), `r` (restart search), `w 700` (pulse width), `i 4` (ILA sample step), `s` (pause report), `h` (help).
+Open `build/<board>/vivado/dme_<board>.xpr` in Vivado → *Open Hardware Manager → Auto Connect* →
+`hw_vio_1`. Set `set_distance_m`, `set_speed_mps`, `set_away`, `set_fly`, `set_efficiency`,
+`set_squitter_on`, `set_squitter_pps`. `gs_distance_now` shows where the ground station really is.
 
-The step-by-step board test is in the test guide.
+UART commands: `c` zero calibration (set the GS to 0 m first), `r` restart search,
+`w 700` pulse width, `i 4` ILA sample step, `s` pause the report, `h` help.
+
+### Simulate without a board
+
+See [02_sim/README.md](02_sim/README.md). The system testbench runs the aircraft against the
+professor's ground-station RTL and prints PASS/FAIL for each requirement.
+
+## Folders
+
+| Folder | What's in it |
+|---|---|
+| [01_rtl/](01_rtl/) | The aircraft hardware (Verilog): transmitter, receiver, AXI registers |
+| [02_sim/](02_sim/) | Self-checking testbenches |
+| [03_constraints/](03_constraints/) | Timing constraints |
+| [04_ground_station_ip/](04_ground_station_ip/) | The professor's ground-station IP (used by the build, unchanged) |
+| [05_sw/](05_sw/) | The bare-metal C program for the ARM core |
+| [06_scripts/](06_scripts/) | Build / program / run scripts, live viewer, table generator |
+| [07_docs/](07_docs/) | Design notes, screenshots, project slides |
+| [08_legacy/](08_legacy/) | Milestones 1–3 (older pulse spec, own ground station), kept for reference |
+| `build/` | Generated by the scripts (not in git) |
+
+Each folder has its own README.
+
+## Project history
+
+| Stage | What was built |
+|---|---|
+| Milestone 1 | Pulse-pair transmitter IP (`dme_pulse_gen`) |
+| Milestone 2 | Receiver IP: demodulator + pulse-pair detector + interrupt ([07_docs/receiver.md](07_docs/receiver.md)) |
+| Milestone 3 | Our own ground station IP: distance model, range rate, reply efficiency ([07_docs/ground_station.md](07_docs/ground_station.md)) |
+| Final | New pulse spec (7 µs / 12 µs / 10 MHz), one `dme_aircraft` block, timestamped listening window, squitter rejection, tested against the professor's ground station set from a VIO |
