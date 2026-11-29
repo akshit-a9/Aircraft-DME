@@ -4,7 +4,7 @@ After the 2 Nov class update the pulses are 7 µs, spaced 12 µs apart, on a 10 
 ground station (GS) is the professor's `groundStation` IP. Our Milestone 3 ground station is no
 longer in the design (its files stay in the repo).
 
-The block design follows the professor's example (`07_docs/gs_example_1.png`): the GS sits in an
+The block design follows the professor's example (`gs_example_1.png`, kept locally, not in the repository): the GS sits in an
 **ATC** hierarchy with a **VIO** that sets every one of its inputs. The aircraft is connected to the
 GS only by the radio link: its interrogation goes out, the GS's `o_gs_out` comes back. The aircraft
 cannot see or set anything in the GS.

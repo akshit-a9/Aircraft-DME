@@ -3,7 +3,11 @@
 Course project for **EEE G626: Hardware Software Codesign**.
 Status: **finished** (Nov 2026). Project log: [OneDrive](https://1drv.ms/w/c/06f09f519dbeff77/IQCykgljnG60RaGp86mgqrDcAasBfqD8U_PZJCh41xIaxtE?e=S0UaEu)
 
-![Live view: the aircraft tracking a ground station flying towards it at 200 m/s, with squitter noise and 60 % reply efficiency](07_docs/screenshots/04_Squitter_and_flying_at_60.png)
+![Live view of the aircraft measuring its distance while flying towards the ground station at 200 m/s](07_docs/screenshots/04_Squitter_and_flying_at_60.png)
+
+*The live viewer while the aircraft flies towards the ground station at 200 m/s. Orange is the
+distance the aircraft measured, blue is the true distance. This holds even though the station
+answers only 60 % of the time and also sends 2500 decoy pulse pairs a second.*
 
 ## What it is
 
@@ -17,13 +21,30 @@ it is from a ground beacon:
 The ground station also sends random **squitter** pulses for other aircraft and does not answer
 every interrogation. The aircraft has to pick its own replies out of that noise.
 
-This project builds the **aircraft side** on a Zynq-7020 FPGA (Zybo Z7-20 or ZedBoard), and tests it
-against the professor's ground-station IP running in the same chip. The only link between the two
-is the "radio" wire: the aircraft cannot see the ground station's settings.
+This project builds the **aircraft side** on a Xilinx Zynq-7020 chip (Zybo Z7-20 or ZedBoard
+board). The ground station is a hardware block provided by the course instructor, and it runs on
+the same chip. Real radios are replaced by a wire that carries the radio signal as samples. That
+wire is the only link between the two, so the aircraft cannot cheat by reading the ground
+station's settings.
+
+### Terms used below
+
+| Term | Meaning |
+|---|---|
+| **Zynq** | A chip with an ARM processor and an FPGA (reprogrammable logic) side by side |
+| **PS / PL** | Processing System (the ARM, runs C) / Programmable Logic (the FPGA, runs Verilog) |
+| **AXI-Lite** | The bus the ARM uses to read and write registers in the FPGA logic |
+| **IP** | A reusable hardware block, like a library in software |
+| **Interrogation / reply** | The aircraft's pulse pair / the ground station's answer |
+| **Squitter** | Random pulse pairs the ground station sends anyway (for other aircraft); noise to us |
+| **Reply efficiency** | The share of interrogations the ground station answers (here down to 60 %) |
+| **VIO** | Virtual I/O: knobs inside the FPGA that you turn from Vivado on the PC. Used to set the ground station's distance, speed, etc. |
+| **ILA** | Integrated Logic Analyzer: an oscilloscope inside the FPGA, viewed in Vivado |
+| **ATC** | The block-design group that holds the ground station and its VIO (named after air traffic control) |
 
 ## How it works
 
-The work is split between hardware (the FPGA fabric, **PL**) and software (the ARM core, **PS**):
+The work is split between hardware (the FPGA, **PL**) and software (the ARM, **PS**):
 
 ```
           ARM core (05_sw/main.c)                        what the user sees
@@ -35,7 +56,7 @@ The work is split between hardware (the FPGA fabric, **PL**) and software (the A
    │ receiver:    envelope ► pulse ► pair check ► timestamp (10 ns) │◄── rx ─┤
    └────────────────────────────────────────────────────────────────┘        │
                                                                              │
-   ┌──────── ATC: professor's groundStation IP (04_ground_station_ip) ───────┘
+   ┌──────── ATC: instructor's groundStation IP (04_ground_station_ip) ──────┘
    │ distance, speed, efficiency, squitter set from a VIO in Vivado
    └─────────────────────────────────────────────────────────────────
 ```
@@ -110,6 +131,11 @@ Once a second it prints a line like:
 AC  TRACK  100.001 km  speed ---   spread 99999..100002 m  | replies 30/30  pairs/window 1.0
 ```
 
+Reading it: `AC` = aircraft, `TRACK` = locked on (`SEARCH` while still looking), then the measured
+distance and speed (`---` = not moving). `spread` = lowest and highest distance measured in the
+last second. `replies 30/30` = our replies found / interrogations sent in the last second.
+`pairs/window` = pulse pairs heard per listening window (above 1 means squitters are on).
+
 ### Move the ground station
 
 Open `build/<board>/vivado/dme_<board>.xpr` in Vivado → *Open Hardware Manager → Auto Connect* →
@@ -122,7 +148,7 @@ UART commands: `c` zero calibration (set the GS to 0 m first), `r` restart searc
 ### Simulate without a board
 
 See [02_sim/README.md](02_sim/README.md). The system testbench runs the aircraft against the
-professor's ground-station RTL and prints PASS/FAIL for each requirement.
+ground station's Verilog and prints PASS/FAIL for each requirement.
 
 ## Folders
 
@@ -131,7 +157,7 @@ professor's ground-station RTL and prints PASS/FAIL for each requirement.
 | [01_rtl/](01_rtl/) | The aircraft hardware (Verilog): transmitter, receiver, AXI registers |
 | [02_sim/](02_sim/) | Self-checking testbenches |
 | [03_constraints/](03_constraints/) | Timing constraints |
-| [04_ground_station_ip/](04_ground_station_ip/) | The professor's ground-station IP (used by the build, unchanged) |
+| [04_ground_station_ip/](04_ground_station_ip/) | The ground-station IP provided by the course instructor (used by the build, unchanged) |
 | [05_sw/](05_sw/) | The bare-metal C program for the ARM core |
 | [06_scripts/](06_scripts/) | Build / program / run scripts, live viewer, table generator |
 | [07_docs/](07_docs/) | Design notes, screenshots, project slides |
@@ -147,4 +173,9 @@ Each folder has its own README.
 | Milestone 1 | Pulse-pair transmitter IP (`dme_pulse_gen`) |
 | Milestone 2 | Receiver IP: demodulator + pulse-pair detector + interrupt ([07_docs/receiver.md](07_docs/receiver.md)) |
 | Milestone 3 | Our own ground station IP: distance model, range rate, reply efficiency ([07_docs/ground_station.md](07_docs/ground_station.md)) |
-| Final | New pulse spec (7 µs / 12 µs / 10 MHz), one `dme_aircraft` block, timestamped listening window, squitter rejection, tested against the professor's ground station set from a VIO |
+| Final | New pulse spec (7 µs / 12 µs / 10 MHz), one `dme_aircraft` block, timestamped listening window, squitter rejection, tested against the instructor's ground station set from a VIO |
+
+## Credits
+
+- The ground-station IP in `04_ground_station_ip/` was written by the course instructor and is
+  included unchanged so the project builds as cloned. Everything else is our own work.
