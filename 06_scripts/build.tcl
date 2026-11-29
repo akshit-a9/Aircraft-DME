@@ -1,16 +1,16 @@
 # build.tcl - create the whole DME project from the sources, build the bitstream and export
 # the hardware (.xsa) for Vitis. Nothing in the project is edited by hand.
 #
-#   cd D:\Source_Codes\01_Ongoing\01_Aircraft_DME
-#   vivado -mode batch -source scripts/build.tcl -tclargs zybo        (Zybo Z7-20)
-#   vivado -mode batch -source scripts/build.tcl -tclargs zed         (ZedBoard)
+#   cd <path-to>\Aircraft-DME
+#   vivado -mode batch -source 06_scripts/build.tcl -tclargs zybo        (Zybo Z7-20)
+#   vivado -mode batch -source 06_scripts/build.tcl -tclargs zed         (ZedBoard)
 #   optional 2nd argument: GS input mode, 1 = square pulses (default), 0 = modulated
 #
 # Output: build/<board>/vivado/      the Vivado project (open it to use the ILA)
 #         build/<board>/dme_<board>.xsa
 #
-# Block design, as in the professor's example (docs/gs_example_1.png):
-#   ps7 (board preset, FCLK0 100 MHz, IRQ_F2P) --AXI--> dme_ac (rtl/dme_aircraft.v, module ref)
+# Block design, as in the professor's example (07_docs/gs_example_1.png):
+#   ps7 (board preset, FCLK0 100 MHz, IRQ_F2P) --AXI--> dme_ac (01_rtl/dme_aircraft.v, module ref)
 #   dme_ac tx_pulse / tx_data --> ATC --> o_gs_out --> dme_ac rxin
 #   ATC = hierarchy: gs (professor's groundStation IP) + vio (sets every GS input; shows
 #         o_distance and the GS error flags). The aircraft has no other connection to the GS.
@@ -36,7 +36,7 @@ if {$board_part eq ""} {
 
 set root [file normalize [file join [file dirname [info script]] ..]]
 set out  [file join $root build $board]
-set gs_repo [file join $root docs groundStationexample]
+set gs_repo [file join $root 04_ground_station_ip]
 if {![file exists [file join $gs_repo component.xml]]} {
     puts "ERROR: ground-station IP not found in $gs_repo"
     exit 1
@@ -51,14 +51,14 @@ set_property ip_repo_paths [list $gs_repo] [current_project]
 update_ip_catalog
 
 add_files -norecurse [list \
-    [file join $root rtl dme_aircraft.v] \
-    [file join $root rtl dme_tx.v] \
-    [file join $root rtl dme_rx.v] \
-    [file join $root rtl half_sine_1024.mem]]
+    [file join $root 01_rtl dme_aircraft.v] \
+    [file join $root 01_rtl dme_tx.v] \
+    [file join $root 01_rtl dme_rx.v] \
+    [file join $root 01_rtl half_sine_1024.mem]]
 update_compile_order -fileset sources_1
 
 # timing exception for the GS IP (applied after synthesis, when its cells exist)
-set xdc [file join $root constraints gs_timing.xdc]
+set xdc [file join $root 03_constraints gs_timing.xdc]
 add_files -fileset constrs_1 -norecurse $xdc
 set_property used_in_synthesis false [get_files $xdc]
 

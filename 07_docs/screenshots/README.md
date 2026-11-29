@@ -1,6 +1,6 @@
 # Screenshots
 
-Taken on 20–21 Nov 2026: the viewer (`scripts/dme_viz.py`) on the Zybo, the ILA on the ZedBoard.
+Taken on 20–21 Nov 2026: the viewer (`06_scripts/dme_viz.py`) on the Zybo, the ILA on the ZedBoard.
 ILA captures trigger on `dbg_tx_p1` (our P1) at sample 5000; `i n` = one sample every n cycles.
 
 | File | What it shows |

@@ -1,10 +1,10 @@
 # vitis.tcl - build the C program for the hardware exported by build.tcl.
 #
-#   xsct scripts/vitis.tcl zybo      (or zed)
+#   xsct 06_scripts/vitis.tcl zybo      (or zed)
 #
 # Makes build/<board>/vitis/ (a normal Vitis workspace: you can open it in the Vitis GUI)
 # with a platform from build/<board>/dme_<board>.xsa and the app dme_app, whose sources are
-# links to sw/*.c and sw/*.h, so edits in sw/ are picked up by the next build.
+# links to 05_sw/*.c and 05_sw/*.h, so edits in 05_sw/ are picked up by the next build.
 
 set board [expr {[llength $argv] > 0 ? [lindex $argv 0] : "zybo"}]
 set root  [file normalize [file join [file dirname [info script]] ..]]
@@ -23,7 +23,7 @@ platform write
 platform generate
 
 app create -name dme_app -platform dme_pf -domain standalone_domain -template {Empty Application(C)}
-foreach f [glob [file join $root sw *.c] [file join $root sw *.h]] {
+foreach f [glob [file join $root 05_sw *.c] [file join $root 05_sw *.h]] {
     importsources -name dme_app -path $f -soft-link
 }
 app build -name dme_app

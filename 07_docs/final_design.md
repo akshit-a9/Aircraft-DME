@@ -4,16 +4,16 @@ After the 2 Nov class update the pulses are 7 µs, spaced 12 µs apart, on a 10 
 ground station (GS) is the professor's `groundStation` IP. Our Milestone 3 ground station is no
 longer in the design (its files stay in the repo).
 
-The block design follows the professor's example (`docs/gs_example_1.png`): the GS sits in an
+The block design follows the professor's example (`07_docs/gs_example_1.png`): the GS sits in an
 **ATC** hierarchy with a **VIO** that sets every one of its inputs. The aircraft is connected to the
 GS only by the radio link: its interrogation goes out, the GS's `o_gs_out` comes back. The aircraft
 cannot see or set anything in the GS.
 
 ```
-              Zynq PS (sw/main.c)
+              Zynq PS (05_sw/main.c)
                  │ AXI-Lite (0x43C00000)          ▲ IRQ_F2P[0] = 61, once per listening window
                  ▼                                │
-   ┌──────────── dme_aircraft (rtl/dme_aircraft.v, module reference, "DME") ────────────┐
+   ┌──────────── dme_aircraft (01_rtl/dme_aircraft.v, module reference, "DME") ────────────┐
    │ dme_tx: pair every 1/rate s + random jitter ──────────────── tx_pulse / tx_data ──►│──┐
    │ dme_rx: envelope ─► pulse ─► pair check ─► window: timestamp every pair ─► irq     │  │
    └──────────────────────────────────────────────────────────────────── rxin ◄─────────┘  │
@@ -33,13 +33,13 @@ Nothing is edited by hand in Vivado: the scripts create the project, the block d
 bitstream, the Vitis workspace and the program.
 
 ```
-cd D:\Source_Codes\01_Ongoing\01_Aircraft_DME
-vivado -mode batch -source scripts/build.tcl -tclargs zybo     (or zed; 2nd arg 0 = modulated GS input)
-xsct scripts/vitis.tcl zybo
-xsct scripts/run.tcl zybo                                      (programs the board and starts the program)
+cd <path-to>\Aircraft-DME
+vivado -mode batch -source 06_scripts/build.tcl -tclargs zybo     (or zed; 2nd arg 0 = modulated GS input)
+xsct 06_scripts/vitis.tcl zybo
+xsct 06_scripts/run.tcl zybo                                      (programs the board and starts the program)
 ```
 
-Outputs go to `build/<board>/` (ignored by git). The professor's GS IP is in `docs/groundStationexample`
+Outputs go to `build/<board>/` (ignored by git). The professor's GS IP is in `04_ground_station_ip`
 and is part of the repository, so a fresh clone builds as it is.
 
 ## Setting the ground station: the VIO
@@ -70,18 +70,18 @@ only when the value changes.
 
 | File | What it is |
 |---|---|
-| `rtl/dme_aircraft.v` | The aircraft: AXI-Lite registers, transmitter, receiver, ILA helpers. Ports: `tx_pulse`, `tx_data`, `rxin`, `irq` |
-| `rtl/dme_tx.v` | Interrogator: half-sine pulse pair, PRF jitter, 10 MHz carrier (10-entry table) |
-| `rtl/dme_rx.v` | Receiver: 10-sample sum-of-squares envelope, hysteresis, pair check, listening window, 32 timestamps |
-| `rtl/half_sine_1024.mem` | Pulse shape, made by `scripts/half_sine_lut.py` |
-| `sim/tb_dme_system.v` | dme_aircraft + groundStation, GS set by testbench "VIO" registers, self-checking |
-| `sim/gs_ip_models.v` | Simulation stand-ins for the GS's FIFO, dividers and DDS |
-| `constraints/gs_timing.xdc` | Two 2-cycle timing exceptions around the GS IP (see Timing) |
-| `scripts/build.tcl`, `vitis.tcl`, `run.tcl` | Build and run |
-| `scripts/dme_viz.py` | Live plots of the report, and a command box |
-| `sw/main.c`, `sw/dme.h`, `sw/intc.c/.h` | The program |
+| `01_rtl/dme_aircraft.v` | The aircraft: AXI-Lite registers, transmitter, receiver, ILA helpers. Ports: `tx_pulse`, `tx_data`, `rxin`, `irq` |
+| `01_rtl/dme_tx.v` | Interrogator: half-sine pulse pair, PRF jitter, 10 MHz carrier (10-entry table) |
+| `01_rtl/dme_rx.v` | Receiver: 10-sample sum-of-squares envelope, hysteresis, pair check, listening window, 32 timestamps |
+| `01_rtl/half_sine_1024.mem` | Pulse shape, made by `06_scripts/half_sine_lut.py` |
+| `02_sim/tb_dme_system.v` | dme_aircraft + groundStation, GS set by testbench "VIO" registers, self-checking |
+| `02_sim/gs_ip_models.v` | Simulation stand-ins for the GS's FIFO, dividers and DDS |
+| `03_constraints/gs_timing.xdc` | Two 2-cycle timing exceptions around the GS IP (see Timing) |
+| `06_scripts/build.tcl`, `vitis.tcl`, `run.tcl` | Build and run |
+| `06_scripts/dme_viz.py` | Live plots of the report, and a command box |
+| `05_sw/main.c`, `05_sw/dme.h`, `05_sw/intc.c/.h` | The program |
 
-## Registers (`sw/dme.h`)
+## Registers (`05_sw/dme.h`)
 
 | Offset | Name | Reset | Meaning |
 |---|---|---|---|
@@ -144,13 +144,13 @@ There are no ground-station registers: offsets 0x40–0x58 read 0.
 
 ## Simulation
 
-`sim/tb_dme_system.v` (xsim; sources listed in its header) checks, for GS input modes 1 and 0:
+`02_sim/tb_dme_system.v` (xsim; sources listed in its header) checks, for GS input modes 1 and 0:
 the ID, that no GS registers are left in the aircraft, the zero delay, static distance at
 1.234 / 10 / 50 km within ±6 m, squitter at 2500 pps, efficiency 60 %, and zero GS width/spacing
 errors. The GS settings are testbench registers, as the VIO on the board. Last result: all pass in
 both modes; D0 = 5153 cycles (mod 1) and 5183 (mod 0).
 
-The simulated DDS is exactly 10 MHz, so that test cannot see the carrier-phase drift. `sim/tb_rx_phase.v`
+The simulated DDS is exactly 10 MHz, so that test cannot see the carrier-phase drift. `02_sim/tb_rx_phase.v`
 feeds `dme_rx` one GS-style pulse at 20 carrier phases between 0° and 36°. The point where the receiver
 sees the pulse start moved by 7 cycles (≈ 10 m) with the old |x| envelope and does not move with x².
 
@@ -159,7 +159,7 @@ sees the pulse start moved by 7 cycles (≈ 10 m) with the old |x| envelope and 
 ZedBoard build with the VIO: worst setup slack **+1.211 ns**, hold +0.032 ns at 100 MHz.
 Utilisation: 10.6 % LUTs, 34 % block RAM (mostly the ILA), 7 DSPs.
 
-Two paths have two clock cycles by design, and `constraints/gs_timing.xdc` says so:
+Two paths have two clock cycles by design, and `03_constraints/gs_timing.xdc` says so:
 
 1. Inside the GS, `delayModel.v` computes `i_dist_m*334*33/32768` in one cycle, but only loads it into
    `delayCounter` at least 3 clocks after the distance changes.

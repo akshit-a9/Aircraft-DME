@@ -1,13 +1,13 @@
 `timescale 1ns / 1ps
 // tb_dme_system.v - dme_aircraft + the professor's groundStation, wired as in his example
-// (docs/gs_example_1.png): the aircraft's tx goes to the GS, the GS's o_gs_out comes back to
+// (07_docs/gs_example_1.png): the aircraft's tx goes to the GS, the GS's o_gs_out comes back to
 // the aircraft's rxin, and the GS settings come from "VIO" registers in this testbench that the
 // aircraft cannot see. The aircraft is driven over AXI-Lite the way the C program does.
 // Self-checking: prints PASS/FAIL per test and a summary.
 //
-// Sources: rtl/dme_aircraft.v, rtl/dme_tx.v, rtl/dme_rx.v, rtl/half_sine_1024.mem,
-//          docs/groundStationexample/project_1.srcs/sources_1/new/*.v (except squitter.v,
-//          mem_init.v), sim/gs_ip_models.v
+// Sources: 01_rtl/dme_aircraft.v, 01_rtl/dme_tx.v, 01_rtl/dme_rx.v, 01_rtl/half_sine_1024.mem,
+//          04_ground_station_ip/project_1.srcs/sources_1/new/*.v (except squitter.v,
+//          mem_init.v), 02_sim/gs_ip_models.v
 // GS input mode: MOD = 1 square pulses (default), MOD = 0 modulated (wrapper sets the parameter).
 //
 // Times are shortened to keep the run short: 1 ms + jitter between interrogations,

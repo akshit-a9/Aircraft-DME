@@ -83,13 +83,13 @@ tight_setup_hold_pins.txt
 # KEEP: ip_repo/<ip>/component.xml, src/, drivers/, xgui/, bd/ - these are what
 #       make the IP re-usable in the block design and visible to Vitis.
 # DROP: whatever the IP packager rebuilt while you were editing it.
-ip_repo/**/*.cache/
-ip_repo/**/*.runs/
-ip_repo/**/*.sim/
-ip_repo/**/*.gen/
-ip_repo/**/*.hw/
-ip_repo/**/*.ip_user_files/
-ip_repo/**/.Xil/
+**/ip_repo/**/*.cache/
+**/ip_repo/**/*.runs/
+**/ip_repo/**/*.sim/
+**/ip_repo/**/*.gen/
+**/ip_repo/**/*.hw/
+**/ip_repo/**/*.ip_user_files/
+**/ip_repo/**/.Xil/
 
 # Temporary "Edit in IP Packager" projects
 edit_*.xpr
@@ -221,7 +221,7 @@ vitis-comp.json.bak
 **/*_system/Release/
 **/*_system/_ide/
 **/tempdsa/
-vitis/**/.log/
+**/vitis/**/.log/
 Debug/
 Release/
 */Debug/
@@ -334,7 +334,8 @@ local_settings.*
 # override the targeted rules above (e.g. resurrect edit_*.xpr and local.tcl).
 # Nothing above matches these, so they are already tracked:
 #
-#   <proj>.xpr                      Vivado project file
+#   01_rtl/, 02_sim/, 03_constraints/, 04_ground_station_ip/, 05_sw/, 06_scripts/
+#   <proj>.xpr                      Vivado project file (08_legacy/vivado)
 #   *.srcs/**/*.v, *.sv, *.vhd      your RTL
 #   *.srcs/sources_1/bd/*/*.bd      block design source
 #   *.srcs/constrs_1/**/*.xdc       pin + timing constraints
@@ -343,12 +344,14 @@ local_settings.*
 #   vitis/**/src/*.c, *.h, *.ld     driver + application sources
 #   *.tcl                           build/regen scripts (except local.tcl)
 #   *.wcfg, *.gtkw                  waveform layouts
-#   docs/, README.md, *.pptx, *.docx
+#   07_docs/, README.md, *.pptx
 
-
+# =============================================================================
+# 18. Local-only course material (kept on disk, not published)
+# =============================================================================
+# Project log (Word), the professor's class handout and his GS example screenshots.
 *.docx
 IDE.log
 DME_class_2026-11-02.pdf
 gs_example_1.png
 gs_example_2.png
-

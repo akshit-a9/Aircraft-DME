@@ -10,7 +10,7 @@
 // and prints the cycle at which dme_rx sees the pulse start.
 // PASS when the start moves by at most 1 cycle over all phases (1 cycle = 1.5 m of distance).
 //
-// Sources: rtl/dme_rx.v, sim/tb_rx_phase.v
+// Sources: 01_rtl/dme_rx.v, 02_sim/tb_rx_phase.v
 
 module tb_rx_phase;
     parameter TH_HI = 6000;

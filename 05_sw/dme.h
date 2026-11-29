@@ -1,4 +1,4 @@
-/* dme.h - registers of dme_aircraft (rtl/dme_aircraft.v), the aircraft DME. One AXI-Lite block
+/* dme.h - registers of dme_aircraft (01_rtl/dme_aircraft.v), the aircraft DME. One AXI-Lite block
    at a fixed address. The ground station is set from a VIO; the aircraft cannot see it. */
 #ifndef DME_H
 #define DME_H
@@ -6,7 +6,7 @@
 #include "xil_types.h"
 #include "xil_io.h"
 
-#define DME_BASE        0x43C00000u      /* fixed in scripts/build.tcl */
+#define DME_BASE        0x43C00000u      /* fixed in 06_scripts/build.tcl */
 #define DME_IRQ_ID      61u              /* IRQ_F2P[0] */
 #define DME_CLK_HZ      100000000u
 

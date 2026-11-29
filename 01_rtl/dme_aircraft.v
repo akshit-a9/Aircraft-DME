@@ -4,7 +4,7 @@
 //
 // The aircraft only sends pulses (tx_pulse, tx_data) and listens to the reply signal (rxin =
 // the GS's o_gs_out). It has no connection to the ground station's settings or status: those
-// are set from a VIO in the "ATC" hierarchy, as in docs/gs_example_1.png.
+// are set from a VIO in the "ATC" hierarchy, as in 07_docs/gs_example_1.png.
 //
 // Register map (byte offsets). Reset values let the loop run with no software at all.
 //   0x00 CTRL        RW 0x3      bit0 TX_EN, bit1 RX_EN, bit2 IRQ_EN

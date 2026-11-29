@@ -1,7 +1,7 @@
 `timescale 1ns / 1ps
 // Behavioural stand-ins for the four Xilinx IPs inside the professor's groundStation, so
 // tb_dme_system.v runs in plain xsim without generating IP. Simulation only.
-// Configurations copied from docs/groundStationexample/src/*.xci.
+// Configurations copied from 04_ground_station_ip/src/*.xci.
 
 // fifo_generator_0: common clock, standard FIFO (1-cycle read latency), 131072 x 1, sync reset
 module fifo_generator_0 (

@@ -1,9 +1,9 @@
 """dme_viz.py - live plots of the DME program's once-a-second serial report.
 
-    python scripts/dme_viz.py                       (finds the board's COM port by itself)
-    python scripts/dme_viz.py COM9                  (close any other terminal on COM9 first)
-    python scripts/dme_viz.py COM9 --log run.csv    (also save every second to a CSV file)
-    python scripts/dme_viz.py --replay saved.txt    (plot a saved terminal log, no board)
+    python 06_scripts/dme_viz.py                       (finds the board's COM port by itself)
+    python 06_scripts/dme_viz.py COM9                  (close any other terminal on COM9 first)
+    python 06_scripts/dme_viz.py COM9 --log run.csv    (also save every second to a CSV file)
+    python 06_scripts/dme_viz.py --replay saved.txt    (plot a saved terminal log, no board)
 
 Type commands (c, r, w 700, i 4, s, h) in the box at the bottom and press Enter: they go to the
 board exactly as from a serial terminal. Every line from the board is also printed in this console.

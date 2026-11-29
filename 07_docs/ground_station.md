@@ -41,17 +41,17 @@ with the ground station at 0 NM, so the threshold settings never need to be work
 
 | File | What it is |
 |---|---|
-| `rtl/gs_reply_core.v` | Top of the reply logic: range_model + reply_scheduler + pulse_pair_core |
-| `rtl/reply_scheduler.v` | Reply efficiency, the reply countdown, reply and busy counters |
-| `rtl/range_model.v` | Distance model: range in cycles, moving at a signed rate, clamped to 0..200 NM |
-| `rtl/pulse_pair_core.v` | The Milestone 1 pulse generator, with a new `ONESHOT` mode for replies |
-| `rtl/ila_timestamp.v` | Debug only: µs since the last transmitted P1, as an ILA probe |
-| `ip_repo/dme_ground_station_1_0/` | Packaged IP. `src/` holds copies of the `rtl/` files above; keep them identical |
-| `ip_repo/.../hdl/dme_ground_station_v1_0_S00_AXI.v` | AXI-Lite registers and the `gs_reply_core` instance |
-| `sim/tb_gs_chain.v` | Whole loop: aircraft TX → GS decoder → GS reply → aircraft RX, fixed and moving range |
-| `sim/tb_reply_scheduler.v` | Reply efficiency at 100 / 75 / 50 / 40 / 0 % |
-| `vitis/dme_m1_app/src/dme_gs.c/.h` | Driver (copied in `sw/`) |
-| `vitis/dme_m1_app/src/main.c` | UART commands, calibration and the once-a-second report |
+| `08_legacy/rtl/gs_reply_core.v` | Top of the reply logic: range_model + reply_scheduler + pulse_pair_core |
+| `08_legacy/rtl/reply_scheduler.v` | Reply efficiency, the reply countdown, reply and busy counters |
+| `08_legacy/rtl/range_model.v` | Distance model: range in cycles, moving at a signed rate, clamped to 0..200 NM |
+| `08_legacy/rtl/pulse_pair_core.v` | The Milestone 1 pulse generator, with a new `ONESHOT` mode for replies |
+| `08_legacy/rtl/ila_timestamp.v` | Debug only: µs since the last transmitted P1, as an ILA probe |
+| `08_legacy/ip_repo/dme_ground_station_1_0/` | Packaged IP. `src/` holds copies of the `08_legacy/rtl/` files above; keep them identical |
+| `08_legacy/ip_repo/.../hdl/dme_ground_station_v1_0_S00_AXI.v` | AXI-Lite registers and the `gs_reply_core` instance |
+| `08_legacy/sim/tb_gs_chain.v` | Whole loop: aircraft TX → GS decoder → GS reply → aircraft RX, fixed and moving range |
+| `08_legacy/sim/tb_reply_scheduler.v` | Reply efficiency at 100 / 75 / 50 / 40 / 0 % |
+| `08_legacy/vitis/dme_m1_app/src/dme_gs.c/.h` | Driver (a copy also lived in `sw/` at the time) |
+| `08_legacy/vitis/dme_m1_app/src/main.c` | UART commands, calibration and the once-a-second report |
 
 ## IP ports
 

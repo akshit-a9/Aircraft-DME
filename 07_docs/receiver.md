@@ -23,14 +23,14 @@ tx_p1 ───────┤► moving sum over AVG_N   P1 -> P2 check    LAST
 
 | File | What it is |
 |---|---|
-| `rtl/envelope_demod.v` | Offset removal, rectifier and moving sum |
-| `rtl/pair_detector.v` | Threshold detector, pair check, delay and counters |
-| `ip_repo/dme_pulse_pair_detector_1_0/` | Packaged IP. `src/` holds copies of the two `rtl/` files; keep them identical |
-| `ip_repo/.../hdl/dme_pulse_pair_detector_v1_0_S00_AXI.v` | AXI-Lite registers, STATUS, irq, and the two module instances |
-| `sim/tb_rx_chain.v` | Testbench: pulse generator → modulator → demodulator → detector |
-| `vitis/dme_m1_app/src/dme_rx.c/.h` | Driver (copied in `sw/`) |
-| `vitis/dme_m1_app/src/intc.c/.h` | Interrupt controller setup (copied in `sw/`) |
-| `vitis/dme_m1_app/src/main.c` | Starts the generator and receiver, prints a check every rate change |
+| `08_legacy/rtl/envelope_demod.v` | Offset removal, rectifier and moving sum |
+| `08_legacy/rtl/pair_detector.v` | Threshold detector, pair check, delay and counters |
+| `08_legacy/ip_repo/dme_pulse_pair_detector_1_0/` | Packaged IP. `src/` holds copies of the two `08_legacy/rtl/` files; keep them identical |
+| `08_legacy/ip_repo/.../hdl/dme_pulse_pair_detector_v1_0_S00_AXI.v` | AXI-Lite registers, STATUS, irq, and the two module instances |
+| `08_legacy/sim/tb_rx_chain.v` | Testbench: pulse generator → modulator → demodulator → detector |
+| `08_legacy/vitis/dme_m1_app/src/dme_rx.c/.h` | Driver (a copy also lived in `sw/` at the time) |
+| `08_legacy/vitis/dme_m1_app/src/intc.c/.h` | Interrupt controller setup (a copy also lived in `sw/` at the time) |
+| `08_legacy/vitis/dme_m1_app/src/main.c` | Starts the generator and receiver, prints a check every rate change |
 
 ## IP ports
 
@@ -218,7 +218,7 @@ aircraft) uses the interrupt and the delay queue.
   used. To change one, write it with `Xil_Out32(base + offset, value)` while `ENABLE` is 0.
 
 **Platform build fix.** The IP packager generates a driver Makefile
-(`ip_repo/.../drivers/dme_pulse_pair_detector_v1_0/src/Makefile`) that passes a bare `*.c` to the
+(`08_legacy/ip_repo/.../drivers/dme_pulse_pair_detector_v1_0/src/Makefile`) that passes a bare `*.c` to the
 compiler. Windows does not expand it, and the Vitis platform build fails with
 `cc1.exe: fatal error: *.c: Invalid argument`. The committed Makefile uses `$(wildcard *.c)` and
 `$(wildcard *.o)` instead. Re-packaging the IP can bring the bare `*.c` back; re-apply the fix if so,

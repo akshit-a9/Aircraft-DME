@@ -3,7 +3,7 @@
  * The GS is set from a VIO (Vivado Hardware Manager). The aircraft knows nothing about it: it
  * only sends its interrogations and listens to the received signal.
  *
- * Hardware (rtl/dme_aircraft.v) sends a pulse pair every 1/rate s plus a random jitter, listens
+ * Hardware (01_rtl/dme_aircraft.v) sends a pulse pair every 1/rate s plus a random jitter, listens
  * for WINDOW cycles, stores the time of every valid pulse pair it hears, and interrupts at the
  * end of the window. This program:
  *   1. subtracts the fixed delay D0 (50 us + detection), built in as 5153 cycles (measured on

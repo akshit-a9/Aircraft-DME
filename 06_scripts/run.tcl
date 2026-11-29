@@ -1,6 +1,6 @@
 # run.tcl - program the board and start the DME program over JTAG.
 #
-#   xsct scripts/run.tcl zybo      (or zed)
+#   xsct 06_scripts/run.tcl zybo      (or zed)
 #
 # Needs: board in JTAG boot mode, PROG/UART USB connected, a serial terminal open at 115200.
 # Same as Vitis "Run As > Launch Hardware" with "Program FPGA" ticked.
