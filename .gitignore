@@ -309,7 +309,7 @@ $RECYCLE.BIN/
 
 
 # =============================================================================
-# 15. Office lock / recovery files (Project_Log.docx, Project_Details.pptx)
+# 15. Office lock / recovery files (Project_Details.pptx)
 # =============================================================================
 ~$*
 *.wbk
@@ -349,7 +349,7 @@ local_settings.*
 # =============================================================================
 # 18. Local-only course material (kept on disk, not published)
 # =============================================================================
-# Project log (Word), the professor's class handout and his GS example screenshots.
+# Word files, the professor's class handout and his GS example screenshots.
 *.docx
 IDE.log
 DME_class_2026-11-02.pdf

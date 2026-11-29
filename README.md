@@ -1,7 +1,7 @@
 # Aircraft DME: Hardware/Software Co-Design on a Zynq FPGA
 
 Course project for **EEE G626: Hardware Software Codesign**.
-Status: **finished** (Nov 2026). Project log: [OneDrive](https://1drv.ms/w/c/06f09f519dbeff77/IQCykgljnG60RaGp86mgqrDcAasBfqD8U_PZJCh41xIaxtE?e=S0UaEu)
+Status: **finished** (Nov 2026).
 
 ![Live view of the aircraft measuring its distance while flying towards the ground station at 200 m/s](07_docs/screenshots/04_Squitter_and_flying_at_60.png)
 

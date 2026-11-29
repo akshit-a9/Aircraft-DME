@@ -10,6 +10,5 @@
 
 These files are kept locally only and are not in git:
 
-- `Project_Log.docx`: the project log. The online copy is linked in the main README.
 - `DME_class_2026-11-02.pdf`: the class hand-out with the new pulse spec.
 - `gs_example_1.png`, `gs_example_2.png`: the professor's example block design.
